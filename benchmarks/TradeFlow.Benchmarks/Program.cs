@@ -12,7 +12,7 @@ BenchmarkSwitcher.FromAssembly(typeof(EngineBenchmarks).Assembly).Run(args);
 public class EngineBenchmarks
 {
     private const int SmallBatch = 98_304;
-    private const int SweepBatch = 2_048;
+    private const int SweepBatch = 3_584;
     private const int Books = 20, Depth = 10_000, Cancels = 8_000;
     private TradeEngine[] engines = [];
     private Command[] commands = [];

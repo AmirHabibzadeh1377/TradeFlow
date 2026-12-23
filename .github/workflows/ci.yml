@@ -61,7 +61,7 @@ jobs:
       - name: Measure engine
         if: github.event_name == 'workflow_dispatch'
         run: |
-          dotnet run -c Release --no-build --project benchmarks/TradeFlow.Benchmarks -- --filter '*'
+          dotnet run -c Release --no-build --project benchmarks/TradeFlow.Benchmarks -- --filter '*' --envVars DOTNET_TieredCompilation:0 DOTNET_GCgen0size:10000000
           node tools/engine-report.mjs BenchmarkDotNet.Artifacts/results/EngineBenchmarks-report-full.json .artifacts/engine.json
       - uses: actions/upload-artifact@v7.0.2
         if: always()
