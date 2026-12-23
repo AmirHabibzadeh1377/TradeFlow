@@ -74,7 +74,7 @@ internal sealed class ProjectionStore(LiveSettings settings)
 
     // Advance one sequence per transaction. A later delivery repairs missing earlier
     // frames from the immutable outbox, without executing any trading command.
-    public async Task Apply(string symbol, long seq, string payload, CancellationToken token)
+    public async Task Apply(string symbol, long seq, string payload, CancellationToken token, bool confirmed = false)
     {
         if (seq <= 0) throw new InvalidDataException("Invalid sequence");
         bool more;
@@ -87,6 +87,10 @@ internal sealed class ProjectionStore(LiveSettings settings)
                 SELECT @last=Seq,@prior=Trades FROM dbo.MarketViews WITH(UPDLOCK,HOLDLOCK)
                     WHERE Symbol=@symbol;
                 IF @last IS NULL THROW 51100,'Missing projection',1;
+                IF @confirmed=1
+                    UPDATE dbo.Outbox SET Sent=1,Attempts=Attempts+1
+                    WHERE Symbol=@symbol AND Seq=@seq AND Sent=0
+                        AND Payload COLLATE Latin1_General_100_BIN2=@body;
                 IF EXISTS(SELECT 1 FROM dbo.Inbox WHERE Consumer='market-v1' AND Symbol=@symbol AND Seq=@seq)
                 BEGIN
                     COMMIT;
@@ -116,27 +120,30 @@ internal sealed class ProjectionStore(LiveSettings settings)
                 SELECT IIF(@next<@seq,1,0);
                 """, async cmd =>
             {
+                cmd.Parameters.AddWithValue("@confirmed", confirmed);
                 cmd.Parameters.Add("@body", SqlDbType.NVarChar, -1).Value = payload;
                 return (int)(await cmd.ExecuteScalarAsync(token))! == 1;
             }, token, seq);
         } while (more);
     }
 
-    public Task<Notification?> NextNotification(string symbol, CancellationToken token) =>
-        Query<Notification?>(symbol, """
-            SELECT TOP(1) o.Payload,o.PrivateUpdates FROM dbo.Inbox i
+    public Task<List<Notification>> Notifications(string symbol, CancellationToken token) =>
+        Query<List<Notification>>(symbol, """
+            SELECT TOP(16) o.Payload,o.PrivateUpdates FROM dbo.Inbox i
             JOIN dbo.Outbox o ON i.Symbol=o.Symbol AND i.Seq=o.Seq
             WHERE i.Consumer='market-v1' AND i.Symbol=@symbol AND i.Notified=0 ORDER BY i.Seq
             """, async cmd =>
         {
             using SqlDataReader row = await cmd.ExecuteReaderAsync(token);
-            if (!await row.ReadAsync(token)) return null;
-            return new(JsonSerializer.Deserialize<MarketFrame>(row.GetString(0), Web)!,
-                row.IsDBNull(1) ? [] : JsonSerializer.Deserialize<PersonalUpdate[]>(row.GetString(1))!);
+            List<Notification> batch = [];
+            while (await row.ReadAsync(token))
+                batch.Add(new(JsonSerializer.Deserialize<MarketFrame>(row.GetString(0), Web)!,
+                    row.IsDBNull(1) ? [] : JsonSerializer.Deserialize<PersonalUpdate[]>(row.GetString(1))!));
+            return batch;
         }, token);
 
     public Task Notified(string symbol, long seq, CancellationToken token) =>
         Query(symbol, """
-            UPDATE dbo.Inbox SET Notified=1 WHERE Consumer='market-v1' AND Symbol=@symbol AND Seq=@seq
+            UPDATE dbo.Inbox SET Notified=1 WHERE Consumer='market-v1' AND Symbol=@symbol AND Seq<=@seq AND Notified=0
             """, cmd => cmd.ExecuteNonQueryAsync(token), token, seq);
 }

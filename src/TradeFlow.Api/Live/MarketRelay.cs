@@ -66,18 +66,21 @@ internal sealed class MarketRelay(LiveSettings settings, ProjectionStore store, 
                     await store.Mark(symbol, head.Seq, false, token);
                     throw;
                 }
-                await store.Mark(symbol, head.Seq, true, token);
             }
 
             BasicGetResult? delivery = await channel.BasicGetAsync(queue, false, token);
+            // Only combine a broker-confirmed publication with its own delivery.
+            // A crash before this commit can cause redelivery, which Inbox deduplicates.
+            string body = delivery == null ? "" : Encoding.UTF8.GetString(delivery.Body.Span);
+            bool confirmed = head != null && delivery != null && body == head.Payload;
+            if (head != null && !confirmed) await store.Mark(symbol, head.Seq, true, token);
             if (delivery != null)
             {
                 try
                 {
-                    string body = Encoding.UTF8.GetString(delivery.Body.Span);
                     MarketFrame? frame = JsonSerializer.Deserialize<MarketFrame>(body, JsonSerializerOptions.Web);
                     if (frame?.Symbol != symbol) throw new InvalidDataException("Foreign market frame");
-                    await store.Apply(symbol, frame.Seq, body, token);
+                    await store.Apply(symbol, frame.Seq, body, token, confirmed);
                     await channel.BasicAckAsync(delivery.DeliveryTag, false, token);
                 }
                 catch (Exception ex) when (ex is InvalidDataException or JsonException or SqlException { Number: 51101 })
@@ -97,19 +100,23 @@ internal sealed class MarketRelay(LiveSettings settings, ProjectionStore store, 
         Market market = services.GetRequiredKeyedService<Market>(symbol);
         while (market.Available && !token.IsCancellationRequested)
         {
-            Notification? delivery = await store.NextNotification(symbol, token);
-            if (delivery == null)
+            List<Notification> batch = await store.Notifications(symbol, token);
+            if (batch.Count == 0)
             {
                 await Task.Delay(150, token);
                 continue;
             }
-            MarketFrame frame = delivery.Frame;
-            await markets.Clients.Group(symbol).SendAsync("MarketFrame", frame, token);
-            foreach (PersonalUpdate item in delivery.Updates)
-                await orders.Clients.Group(item.OwnerId).SendAsync("OrderUpdated",
-                    new { symbol, frame.Seq, item.Order }, token);
-            await cache.Put(frame);
-            await store.Notified(symbol, frame.Seq, token);
+            foreach (Notification delivery in batch)
+            {
+                MarketFrame frame = delivery.Frame;
+                await markets.Clients.Group(symbol).SendAsync("MarketFrame", frame, token);
+                foreach (PersonalUpdate item in delivery.Updates)
+                    await orders.Clients.Group(item.OwnerId).SendAsync("OrderUpdated",
+                        new { symbol, frame.Seq, item.Order }, token);
+                await cache.Put(frame);
+            }
+            // One broadcaster per symbol. Only mark after every send succeeded.
+            await store.Notified(symbol, batch[^1].Frame.Seq, token);
         }
     }
 }

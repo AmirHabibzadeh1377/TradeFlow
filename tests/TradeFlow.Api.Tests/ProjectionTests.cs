@@ -5,6 +5,33 @@ namespace TradeFlow.Api.Tests;
 public sealed class ProjectionTests
 {
     [Fact]
+    public async Task ConfirmedFramesAndNotificationBoundariesSurviveRedelivery()
+    {
+        using TestDatabase db = new();
+        Guid id = Database.Migrate(db.Settings);
+        ProjectionStore store = new(new LiveSettings(db.Settings, "", "", id.ToString("N")));
+        for (int seq = 1; seq <= 17; seq++)
+        {
+            string body = System.Text.Json.JsonSerializer.Serialize(new
+            {
+                symbol = "ALT", seq, bids = Array.Empty<Level>(), asks = Array.Empty<Level>(), trades = Array.Empty<Fill>()
+            });
+            db.Change($"""
+                INSERT dbo.Commands VALUES('ALT',{{seq}},'a','r{{seq}}','{}','{}','trace',1);
+                INSERT dbo.Outbox(Symbol,Seq,Payload) VALUES('ALT',{{seq}},'{{body}}');
+                """);
+            await store.Apply("ALT", seq, body, default, confirmed: true);
+            await store.Apply("ALT", seq, body, default, confirmed: true);
+        }
+        Assert.Equal(0, await store.Unsent("ALT", default));
+        Assert.Equal(17, db.Count("Inbox"));
+        var first = await store.Notifications("ALT", default);
+        Assert.Equal(Enumerable.Range(1, 16).Select(x => (long)x), first.Select(x => x.Frame.Seq));
+        await store.Notified("ALT", first[^1].Frame.Seq, default);
+        Assert.Equal(17, Assert.Single(await store.Notifications("ALT", default)).Frame.Seq);
+    }
+
+    [Fact]
     public async Task UpgradeRetainsPendingFramesAndRollsBackOnInboxFailure()
     {
         using TestDatabase db = new();
@@ -28,7 +55,8 @@ public sealed class ProjectionTests
         Pending head = Assert.IsType<Pending>(await store.Head("DEMO", default));
         Assert.Equal(1, head.Seq);
         db.Change("ALTER TABLE dbo.Inbox ADD CONSTRAINT InjectFailure CHECK (Seq>1)");
-        await Assert.ThrowsAsync<SqlException>(() => store.Apply("DEMO", 1, head.Payload, default));
+        await Assert.ThrowsAsync<SqlException>(() => store.Apply("DEMO", 1, head.Payload, default, confirmed: true));
+        Assert.NotNull(await store.Head("DEMO", default));
         Assert.Equal(0, (await store.Read("DEMO", default)).Frame.Seq);
         Assert.Equal(0, db.Count("Inbox"));
         db.Change("ALTER TABLE dbo.Inbox DROP CONSTRAINT InjectFailure");
@@ -39,7 +67,7 @@ public sealed class ProjectionTests
         await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => store.Apply("DEMO", 1, head.Payload, default)));
         Assert.Equal(1, (await store.Read("DEMO", default)).Frame.Seq);
         Assert.Equal(1, db.Count("Inbox"));
-        Notification notice = Assert.IsType<Notification>(await store.NextNotification("DEMO", default));
+        Notification notice = Assert.Single(await store.Notifications("DEMO", default));
         Assert.Empty(notice.Updates);
         Assert.Equal(1, db.Count("Commands"));
     }
