@@ -8,6 +8,14 @@ All instruments and identities are synthetic. No broker account or money is invo
 
 ![TradeFlow dashboard with live quotes and open orders](docs/screenshots/dashboard.png)
 
+## What to look for
+
+A buyer asks for 12 lots at a limit of 102. Two sellers at 100 fill in arrival order, then a third seller at 101 fills the last three lots. The buyer pays an average of 100.25. Resubmitting the same request returns those three fills without creating another trade.
+
+* [Run the C# example](#sweep) or [try a partial fill in two tabs](#two-window-demo).
+* Follow the [request key check](src/TradeFlow.Core/TradeEngine.cs) and [price-level queues](src/TradeFlow.Core/OrderBook.cs). The example uses an in-memory engine. The API persists request results in SQL Server.
+* Inspect the [two-hour API run](docs/performance/soak/README.md). The driver verified 720,000 one-lot fills across 120 resting orders. The projection caught up and the outbox drained. At roughly 100 fills/s, scheduled-to-response P95 was 83 ms and P99 was 13.82 s, above the one-second target. These measurements include client backlog and exclude live feed subscribers.
+
 ## Quick start
 
 Use a clean checkout on an x64 machine with Git, PowerShell 7.2+, Node 24.15+ (24.x) with
