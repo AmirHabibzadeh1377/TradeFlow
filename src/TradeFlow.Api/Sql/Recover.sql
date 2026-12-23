@@ -26,6 +26,9 @@ IF (SELECT COUNT_BIG(*) FROM dbo.Outbox WHERE Symbol=@symbol)<>@last
 SELECT @last,@checkpoint,FormatVersion,Payload
 FROM (VALUES(1)) dummy(n) LEFT JOIN dbo.Snapshots ON Symbol=@symbol AND Seq=@checkpoint;
 
+-- Orders still live at the checkpoint may have closed during the replay tail.
+SELECT OrderId,OwnerId FROM dbo.Orders WHERE Symbol=@symbol AND AcceptedSeq<=@checkpoint;
+
 SELECT c.Seq,c.InputJson,c.ReceiptJson,c.OwnerId,c.RequestId,
     COALESCE((SELECT e.Symbol,e.Seq AS CommandSeq,e.FillIndex,e.MakerOrderId,e.TakerOrderId,e.PriceTicks,e.Quantity
      FROM dbo.Executions e WHERE e.Symbol=c.Symbol AND e.Seq=c.Seq ORDER BY FillIndex FOR JSON PATH), N'[]')

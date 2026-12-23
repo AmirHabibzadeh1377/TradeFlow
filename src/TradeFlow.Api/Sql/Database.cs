@@ -30,7 +30,7 @@ internal static class Database
         using SqlConnection connection = new(settings);
         connection.Open();
         using SqlTransaction tx = connection.BeginTransaction();
-        foreach (string version in new[] { "001", "002" })
+        foreach (string version in new[] { "001", "002", "003" })
         {
             using SqlCommand migration = new(Script(version), connection, tx);
             migration.ExecuteNonQuery();

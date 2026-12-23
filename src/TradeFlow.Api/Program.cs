@@ -28,6 +28,8 @@ namespace TradeFlow.Api
                 json.AllowDuplicateProperties = false;
                 json.Converters.Add(new JsonStringEnumConverter(allowIntegerValues: false));
             });
+            int batchSize = builder.Configuration.GetValue("BatchSize", 1);
+            if (batchSize is < 1 or > 32) throw new ArgumentOutOfRangeException(nameof(batchSize));
             int capacity = builder.Configuration.GetValue("QueueCapacity", 1024);
             int interval = builder.Configuration.GetValue("SnapshotInterval", 1000);
             long budget = builder.Configuration.GetValue("MaxCommands", 100_000L);
@@ -42,15 +44,16 @@ namespace TradeFlow.Api
             builder.Services.AddSingleton(new LiveSettings(settings,
                 config["Live:Broker"] ?? "amqp://127.0.0.1:5679",
                 live ? config["Live:Redis"] ?? "127.0.0.1:6398" : "",
-                config["Live:Prefix"] ?? $"tradeflow-{liveId:N}"));
+                config["Live:Prefix"] ?? $"tradeflow-{liveId:N}", batchSize));
             builder.Services.AddSingleton<ProjectionStore>();
+            builder.Services.AddSingleton<OrderHistory>();
             builder.Services.AddSingleton<DepthCache>();
             if (live) builder.Services.AddHostedService<MarketRelay>();
             string[] symbols = ["DEMO", "ALT"];
             foreach (string symbol in symbols)
                 builder.Services.AddKeyedSingleton<Market>(symbol, (services, _) =>
                     new Market(symbol, capacity, new SqlJournal(settings, symbol, interval),
-                        services.GetRequiredService<ILogger<Market>>(), symbol == "DEMO" ? demoGate : null, budget));
+                        services.GetRequiredService<ILogger<Market>>(), symbol == "DEMO" ? demoGate : null, budget, batchSize));
 
             WebApplication app = builder.Build();
             foreach (string symbol in symbols) app.Services.GetRequiredKeyedService<Market>(symbol);

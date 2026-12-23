@@ -77,21 +77,20 @@ internal static class Endpoints
         e.Order.Source.Tif, e.Order.Source.PriceTicks, e.Executions, e.Reason
     };
 
-    internal static IResult One(HttpContext ctx, string id)
+    internal static async Task<IResult> One(HttpContext ctx, string symbol, string id, OrderHistory history)
     {
         if (!TradeEngine.Valid(id)) return Error(ctx, 400, "InvalidFormat");
-        Entry? entry = MarketFor(ctx).Current.Orders.GetValueOrDefault(id);
+        Entry? entry = (await history.Read(symbol, Actor(ctx), id, null, 1, ctx.RequestAborted)).SingleOrDefault();
         return entry?.Order.Source.OwnerId == Actor(ctx)
             ? Results.Ok(Personal(entry)) : Error(ctx, 404, "OrderNotFound");
     }
 
-    internal static IResult List(HttpContext ctx, long? beforeSeq, int? limit)
+    internal static async Task<IResult> List(HttpContext ctx, string symbol, long? beforeSeq, int? limit, OrderHistory history)
     {
         if (limit is < 1 or > 100 || beforeSeq is <= 0) return Error(ctx, 400, "InvalidPage");
         string owner = Actor(ctx);
-        return Results.Ok(MarketFor(ctx).Current.Orders.Values
-            .Where(e => e.Order.Source.OwnerId == owner && (beforeSeq == null || e.AcceptedSeq < beforeSeq))
-            .OrderByDescending(e => e.AcceptedSeq).Take(limit ?? 20).Select(Personal));
+        return Results.Ok((await history.Read(symbol, owner, null, beforeSeq, limit ?? 20,
+            ctx.RequestAborted)).Select(Personal));
     }
 
     internal static async Task<IResult> Operations(HttpContext ctx, string symbol, ProjectionStore store)

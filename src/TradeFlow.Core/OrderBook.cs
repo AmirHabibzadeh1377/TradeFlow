@@ -15,6 +15,16 @@ internal sealed class OrderBook
     private readonly Dictionary<string, (PriceLevel Level, LinkedListNode<OrderSnapshot> Node)> index = [];
     private readonly Dictionary<string, OrderSnapshot> history = [];
     private long sequence;
+    // Durable workers keep only identity and ownership for archived orders.
+    private readonly Dictionary<string, string> closed = [];
+    internal void RememberClosed(string id, string owner) => closed.Add(id, owner);
+
+    internal void Archive(string id)
+    {
+        if (history[id].LeavesQty != 0) return;
+        RememberClosed(id, history[id].Source.OwnerId);
+        history.Remove(id);
+    }
 
     internal IEnumerable<OrderSnapshot> OpenOrders => index.Values.Select(entry => entry.Node.Value);
     private SortedDictionary<long, PriceLevel> Levels(Side side) => side == Side.Buy ? bids : asks;
@@ -30,8 +40,10 @@ internal sealed class OrderBook
             if (p.Kind == OrderKind.Market && p.Tif != TimeInForce.IOC) return InvalidTimeInForce;
             if (p.Kind == OrderKind.Market ? p.PriceTicks != null : p.PriceTicks is null or < 1 or > 1_000_000_000)
                 return InvalidPrice;
-            return history.ContainsKey(p.OrderId) ? DuplicateOrderId : Accepted;
+            return history.ContainsKey(p.OrderId) || closed.ContainsKey(p.OrderId) ? DuplicateOrderId : Accepted;
         }
+        if (closed.TryGetValue(command.OrderId, out string? owner))
+            return owner == command.OwnerId ? OrderClosed : OrderNotFound;
         if (!history.TryGetValue(command.OrderId, out OrderSnapshot? old) || old.Source.OwnerId != command.OwnerId)
             return OrderNotFound;
         return old.LeavesQty == 0 ? OrderClosed : Accepted;

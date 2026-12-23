@@ -49,7 +49,9 @@ internal sealed class MarketRelay(LiveSettings settings, ProjectionStore store, 
         Market market = services.GetRequiredKeyedService<Market>(symbol);
         while (market.Available && !token.IsCancellationRequested)
         {
-            Pending? head = await store.Head(symbol, token);
+            List<Pending> prefix = await store.PendingPrefix(symbol, token);
+            Pending? head = prefix.FirstOrDefault();
+            string? outbound = prefix.Count > 1 ? "[" + string.Join(",", prefix.Select(p => p.Payload)) + "]" : head?.Payload;
             if (head != null)
             {
                 BasicProperties properties = new()
@@ -59,7 +61,7 @@ internal sealed class MarketRelay(LiveSettings settings, ProjectionStore store, 
                 try
                 {
                     // Confirm tracking makes this await complete only after broker acknowledgement.
-                    await channel.BasicPublishAsync("", queue, true, properties, Encoding.UTF8.GetBytes(head.Payload), token);
+                    await channel.BasicPublishAsync("", queue, true, properties, Encoding.UTF8.GetBytes(outbound!), token);
                 }
                 catch when (!token.IsCancellationRequested)
                 {
@@ -72,15 +74,28 @@ internal sealed class MarketRelay(LiveSettings settings, ProjectionStore store, 
             // Only combine a broker-confirmed publication with its own delivery.
             // A crash before this commit can cause redelivery, which Inbox deduplicates.
             string body = delivery == null ? "" : Encoding.UTF8.GetString(delivery.Body.Span);
-            bool confirmed = head != null && delivery != null && body == head.Payload;
-            if (head != null && !confirmed) await store.Mark(symbol, head.Seq, true, token);
+            bool confirmed = head != null && delivery != null && body == outbound;
+            if (!confirmed)
+                foreach (Pending item in prefix) await store.Mark(symbol, item.Seq, true, token);
             if (delivery != null)
             {
                 try
                 {
-                    MarketFrame? frame = JsonSerializer.Deserialize<MarketFrame>(body, JsonSerializerOptions.Web);
-                    if (frame?.Symbol != symbol) throw new InvalidDataException("Foreign market frame");
-                    await store.Apply(symbol, frame.Seq, body, token, confirmed);
+                    if (!(confirmed && prefix.Count > 1 && await store.ApplyPrefix(symbol, prefix, token)))
+                    {
+                        using JsonDocument document = JsonDocument.Parse(body);
+                        JsonElement root = document.RootElement;
+                        if (root.ValueKind == JsonValueKind.Array && root.GetArrayLength() is < 1 or > 32)
+                            throw new InvalidDataException("Invalid frame count");
+                        IEnumerable<JsonElement> items = root.ValueKind == JsonValueKind.Array
+                            ? root.EnumerateArray() : [root];
+                        foreach (JsonElement item in items)
+                        {
+                            MarketFrame? frame = item.Deserialize<MarketFrame>(JsonSerializerOptions.Web);
+                            if (frame?.Symbol != symbol) throw new InvalidDataException("Foreign market frame");
+                            await store.Apply(symbol, frame.Seq, item.GetRawText(), token, confirmed);
+                        }
+                    }
                     await channel.BasicAckAsync(delivery.DeliveryTag, false, token);
                 }
                 catch (Exception ex) when (ex is InvalidDataException or JsonException or SqlException { Number: 51101 })

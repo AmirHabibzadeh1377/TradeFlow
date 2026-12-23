@@ -20,6 +20,18 @@ public sealed record Snapshot(long Seq, ImmutableDictionary<string, Entry> Order
         .OrderBy(g => side == Side.Buy ? -g.Key : g.Key)
         .Take(depth).Select(g => new Level(g.Key, g.Sum(o => o.LeavesQty)));
 
+    internal Snapshot Compact(TradeEngine engine)
+    {
+        var retained = Orders.ToBuilder();
+        foreach (var (id, entry) in Orders)
+        {
+            if (entry.Order.LeavesQty > 0 || entry.AcceptedSeq > Seq - 32) continue;
+            engine.Archive(entry.Order.Source.Symbol, id);
+            retained.Remove(id);
+        }
+        return this with { Orders = retained.ToImmutable() };
+    }
+
     public Snapshot Advance(Receipt receipt, TradeEngine engine)
     {
         long seq = receipt.CommandSeq!.Value;
@@ -36,7 +48,7 @@ public sealed record Snapshot(long Seq, ImmutableDictionary<string, Entry> Order
             orders = orders.SetItem(maker, old with
             {
                 Order = engine.FindOrder(execution.Symbol, maker)!,
-                Executions = old.Executions.Add(fill)
+                Executions = []
             });
             trades = trades.Insert(0, fill);
             if (trades.Count > 100) trades = trades.RemoveAt(100);
@@ -44,7 +56,7 @@ public sealed record Snapshot(long Seq, ImmutableDictionary<string, Entry> Order
         entry = entry with
         {
             Order = order,
-            Executions = entry.Executions.AddRange(receipt.Executions.Select(Fill.From)),
+            Executions = [],
             Reason = receipt.Events[^1].Reason
         };
         return new(seq, orders.SetItem(id, entry), trades);

@@ -20,6 +20,7 @@ public sealed class Market : IAsyncDisposable
     private readonly ILogger logger;
     private readonly string symbol;
     private readonly long maxCommands;
+    private readonly int batchSize;
     private volatile Snapshot current = Snapshot.Empty;
     private TradeEngine engine = null!;
     private volatile bool available;
@@ -34,10 +35,11 @@ public sealed class Market : IAsyncDisposable
     public double LastServiceMs => TimeSpan.FromTicks(Interlocked.Read(ref lastTicks)).TotalMilliseconds;
 
     internal Market(string symbol, int capacity, SqlJournal journal, ILogger logger,
-        Func<Task>? beforeExecute = null, long maxCommands = 100_000)
+        Func<Task>? beforeExecute = null, long maxCommands = 100_000, int batchSize = 1)
     {
         this.symbol = symbol;
         this.maxCommands = maxCommands;
+        this.batchSize = batchSize;
         this.journal = journal;
         this.logger = logger;
         queue = Channel.CreateBounded<Work>(new BoundedChannelOptions(capacity) { SingleReader = true });
@@ -82,18 +84,18 @@ public sealed class Market : IAsyncDisposable
         return completion.Task;
     }
 
-    private Decision Process(Command command, string trace)
+    private Decision Process(Command command, string trace, ref Snapshot staged)
     {
         if (command.Symbol != symbol || !TradeEngine.WellFormed(command))
             return new(new(ResultCode.InvalidFormat, null, null, [], []), trace);
         if (journal.MayExist(command) && journal.Lookup(command) is Decision prior) return prior;
-        if (current.Seq >= maxCommands) return new(null, trace, "SessionLimit");
+        if (staged.Seq >= maxCommands) return new(null, trace, "SessionLimit");
 
         // Only this worker can see the mutable engine. Readers retain the last committed projection.
         long start = Stopwatch.GetTimestamp();
         long bytes = GC.GetAllocatedBytesForCurrentThread();
         Receipt receipt = engine.ExecuteNew(command).Receipt;
-        Snapshot next = current.Advance(receipt, engine);
+        Snapshot next = staged.Advance(receipt, engine);
         Level[] Top(Side side) => engine.TopLevels(symbol, side, 10)
             .Select(item => new Level(item.Price, item.Quantity)).ToArray();
         MarketFrame frame = new(symbol, next.Seq, Top(Side.Buy), Top(Side.Sell),
@@ -101,38 +103,53 @@ public sealed class Market : IAsyncDisposable
         PrepareBytes.Record(GC.GetAllocatedBytesForCurrentThread() - bytes);
         journal.RecordPrepare(Stopwatch.GetElapsedTime(start));
         PrepareTime.Record(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
-        journal.Append(command, receipt, next, frame, trace);
-        current = next;
+        staged = journal.Append(engine, command, receipt, next, frame, trace);
         return new(receipt, trace);
     }
 
     private async Task Run(Func<Task>? beforeExecute)
     {
-        await foreach (Work work in queue.Reader.ReadAllAsync())
+        while (await queue.Reader.WaitToReadAsync())
         {
+            List<Work> batch = [];
+            HashSet<(string, string)> keys = [];
             try
             {
-                if (beforeExecute != null) await beforeExecute();
                 long started = Stopwatch.GetTimestamp();
-                Decision result = Process(work.Command, work.Trace);
-                Interlocked.Exchange(ref lastTicks, Stopwatch.GetElapsedTime(started).Ticks);
-                work.Completion.SetResult(result);
+                Snapshot staged = current;
+                List<Decision> decisions = [];
+                // A repeated key starts a fresh transaction, so lookup always sees its predecessor.
+                while (batch.Count < batchSize && queue.Reader.TryPeek(out Work? next) &&
+                    keys.Add((next.Command.OwnerId, next.Command.RequestId)) && queue.Reader.TryRead(out Work? work))
+                {
+                    batch.Add(work);
+                    if (beforeExecute != null) await beforeExecute();
+                    decisions.Add(Process(work.Command, work.Trace, ref staged));
+                }
+                journal.Commit();
+                current = staged;
+                Interlocked.Exchange(ref lastTicks, Stopwatch.GetElapsedTime(started).Ticks / batch.Count);
+                for (int i = 0; i < batch.Count; i++) batch[i].Completion.SetResult(decisions[i]);
             }
             catch (Exception error)
             {
                 available = false;
                 try
                 {
-                    if (error is SqlException { Number: 51002 or 51003 }) throw;
+                    if (batch.Count == 0 || error is SqlException { Number: 51002 or 51003 }) throw;
                     logger.LogWarning(error, "Resolving uncertain write on {Symbol}", symbol);
                     Restore();
-                    Decision? stored = journal.Lookup(work.Command);
-                    work.Completion.SetResult(stored ?? new(null, work.Trace, "WriteNotCommitted"));
+                    foreach (Work work in batch)
+                    {
+                        Decision? stored = journal.Lookup(work.Command);
+                        work.Completion.SetResult(stored ?? new(null, work.Trace, "WriteNotCommitted"));
+                    }
                 }
                 catch (Exception recoveryError)
                 {
                     Disable(recoveryError);
-                    work.Completion.TrySetResult(new(null, work.Trace, "SymbolUnavailable"));
+                    foreach (Work work in batch)
+                        work.Completion.TrySetResult(new(null, work.Trace, "SymbolUnavailable"));
                     return;
                 }
             }

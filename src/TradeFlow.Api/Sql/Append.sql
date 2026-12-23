@@ -48,4 +48,4 @@ SELECT @symbol,@seq,JSON_VALUE(value,'$.EventIndex'),JSON_VALUE(value,'$.Kind'),
 INSERT dbo.Outbox(Symbol,Seq,Payload,PrivateUpdates) VALUES(@symbol,@seq,@frame,@private);
 IF @snapshot IS NOT NULL
     INSERT dbo.Snapshots(Symbol,Seq,FormatVersion,Payload,PayloadHash)
-    VALUES(@symbol,@seq,1,@snapshot,HASHBYTES('SHA2_256',@snapshot));
+    VALUES(@symbol,@seq,3,@snapshot,HASHBYTES('SHA2_256',@snapshot));

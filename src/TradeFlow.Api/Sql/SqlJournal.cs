@@ -26,11 +26,13 @@ internal sealed class SqlJournal(string settings, string symbol, int interval,
     private readonly System.Collections.BitArray seen = new(1 << 20);
     private int Slot(string owner, string key) => HashCode.Combine(owner, key) & (seen.Length - 1);
     private SqlCommand? append;
+    private SqlTransaction? transaction;
+    private readonly List<int> pending = [];
     private SqlConnection connection = null!;
 
     private SqlCommand Query(string sql)
     {
-        SqlCommand query = new(sql, connection);
+        SqlCommand query = new(sql, connection, transaction);
         query.Parameters.Add("@symbol", SqlDbType.VarChar, 64).Value = symbol;
         return query;
     }
@@ -52,6 +54,7 @@ internal sealed class SqlJournal(string settings, string symbol, int interval,
         connection = new(config.ConnectionString);
         connection.Open();
         using SqlCommand query = Query(Database.Script("Recover"));
+        query.CommandTimeout = 300;
         query.Parameters.AddWithValue("@resource", "TradeFlow:writer:" + symbol);
         using SqlDataReader rows = query.ExecuteReader();
         rows.Read();
@@ -61,7 +64,7 @@ internal sealed class SqlJournal(string settings, string symbol, int interval,
         Snapshot state = Snapshot.Empty;
         if (checkpoint > 0)
         {
-            if (rows.GetInt32(2) != 1) throw new InvalidDataException("Unknown snapshot format");
+            if (rows.GetInt32(2) is not (1 or 3)) throw new InvalidDataException("Unknown snapshot format");
             state = JsonSerializer.Deserialize<Snapshot>(rows.GetString(3))!;
             if (state.Seq != checkpoint ||
                 state.Orders.Values.Select(e => e.AcceptedSeq).Distinct().Count() != state.Orders.Count ||
@@ -69,6 +72,12 @@ internal sealed class SqlJournal(string settings, string symbol, int interval,
                 pair.Key != pair.Value.Order.Source.OrderId || pair.Value.AcceptedSeq <= 0 || pair.Value.AcceptedSeq > checkpoint))
                 throw new InvalidDataException("Invalid checkpoint");
             engine.Restore(symbol, checkpoint, state.Orders.Values.OrderBy(e => e.AcceptedSeq).Select(e => e.Order));
+        }
+        rows.NextResult();
+        while (rows.Read())
+        {
+            string id = rows.GetString(0);
+            if (!state.Orders.ContainsKey(id)) engine.RememberClosed(symbol, id, rows.GetString(1));
         }
         rows.NextResult();
         while (rows.Read())
@@ -83,6 +92,7 @@ internal sealed class SqlJournal(string settings, string symbol, int interval,
                 || !receipt.Executions.SequenceEqual(executions))
                 throw new InvalidDataException($"Replay mismatch at {seq}");
             state = state.Advance(receipt, engine);
+            if (state.Seq % interval == 0) state = state.Compact(engine);
         }
         if (state.Seq != last) throw new InvalidDataException("Incomplete recovery");
         if (!rows.NextResult()) throw new InvalidDataException("Missing request keys");
@@ -122,7 +132,7 @@ internal sealed class SqlJournal(string settings, string symbol, int interval,
         return new(receipt, row.GetString(2));
     }
 
-    public void Append(Command input, Receipt receipt, Snapshot state, MarketFrame frame, string trace)
+    public Snapshot Append(TradeEngine engine, Command input, Receipt receipt, Snapshot state, MarketFrame frame, string trace)
     {
         long start = Stopwatch.GetTimestamp();
         IEnumerable<string> changed = receipt.Executions.Select(e => e.MakerOrderId);
@@ -152,22 +162,33 @@ internal sealed class SqlJournal(string settings, string symbol, int interval,
             new OrderUpdate(c.Source.OrderId, c.Status.ToString(), c.FilledQty, c.LeavesQty,
                 c.CancelledQty, c.ExpiredQty, c.Reason)))));
         Json("@frame", JsonSerializer.Serialize(frame, JsonSerializerOptions.Web));
+        if (state.Seq % interval == 0) state = state.Compact(engine);
         Json("@snapshot", state.Seq % interval == 0 ? JsonSerializer.Serialize(state) : null);
 
         Interlocked.Add(ref encode, Stopwatch.GetElapsedTime(start).Ticks);
         start = Stopwatch.GetTimestamp();
-        using SqlTransaction tx = connection.BeginTransaction();
+        transaction ??= connection.BeginTransaction();
         Interlocked.Add(ref begin, Stopwatch.GetElapsedTime(start).Ticks);
         start = Stopwatch.GetTimestamp();
-        query.Transaction = tx;
+        query.Transaction = transaction;
         query.ExecuteNonQuery();
         Interlocked.Add(ref execute, Stopwatch.GetElapsedTime(start).Ticks);
+        pending.Add(Slot(input.OwnerId, input.RequestId));
+        return state;
+    }
+
+    public void Commit()
+    {
+        if (transaction == null) return;
         inject?.Invoke(FaultPoint.BeforeCommit);
-        start = Stopwatch.GetTimestamp();
-        tx.Commit();
+        long start = Stopwatch.GetTimestamp();
+        transaction.Commit();
+        transaction.Dispose();
+        transaction = null;
         Interlocked.Add(ref commit, Stopwatch.GetElapsedTime(start).Ticks);
-        seen[Slot(input.OwnerId, input.RequestId)] = true;
-        Interlocked.Increment(ref commits);
+        foreach (int slot in pending) seen[slot] = true;
+        Interlocked.Add(ref commits, pending.Count);
+        pending.Clear();
         inject?.Invoke(FaultPoint.AfterCommit);
     }
 
@@ -188,6 +209,9 @@ internal sealed class SqlJournal(string settings, string symbol, int interval,
 
     public void Dispose()
     {
+        transaction?.Dispose();
+        transaction = null;
+        pending.Clear();
         append?.Dispose();
         append = null;
         connection?.Dispose();

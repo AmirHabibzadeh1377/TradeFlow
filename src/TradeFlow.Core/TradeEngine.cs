@@ -22,6 +22,9 @@ public sealed class TradeEngine
     internal IEnumerable<(long Price, long Quantity)> TopLevels(string symbol, Side side, int depth) =>
         books[symbol].TopLevels(side, depth);
 
+    internal void Archive(string symbol, string id) => books[symbol].Archive(id);
+    internal void RememberClosed(string symbol, string id, string owner) => books[symbol].RememberClosed(id, owner);
+
     internal void Restore(string symbol, long seq, IEnumerable<OrderSnapshot> byPriority) =>
         books[symbol].Restore(seq, byPriority);
 

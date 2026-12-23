@@ -35,6 +35,69 @@ internal sealed class ProjectionStore(LiveSettings settings)
             return await row.ReadAsync(token) ? new(row.GetInt64(0), row.GetString(1)) : null;
         }, token);
 
+    internal Task<List<Pending>> PendingPrefix(string symbol, CancellationToken token) =>
+        Query(symbol, """
+            SELECT TOP(@limit) Seq,Payload,IIF(NextAttemptUtc<=SYSUTCDATETIME(),1,0)
+            FROM dbo.Outbox WITH (INDEX(IX_Outbox_Head))
+            WHERE Symbol=@symbol AND Sent=0 ORDER BY Seq
+            """, async cmd =>
+        {
+            cmd.Parameters.AddWithValue("@limit", settings.BatchSize);
+            using SqlDataReader row = await cmd.ExecuteReaderAsync(token);
+            List<Pending> items = [];
+            int bytes = 0;
+            while (await row.ReadAsync(token))
+            {
+                if (row.GetInt32(2) == 0 || (items.Count > 0 && row.GetInt64(0) != items[^1].Seq + 1)) break;
+                string payload = row.GetString(1);
+                bytes += System.Text.Encoding.UTF8.GetByteCount(payload);
+                if (items.Count > 0 && bytes > 512 * 1024) break;
+                items.Add(new(row.GetInt64(0), payload));
+            }
+            return items;
+        }, token);
+
+    // Fast path only for an exact echo of our confirmed, contiguous outbox prefix.
+    // Redelivery or a gap falls back to the individual verified apply path.
+    internal Task<bool> ApplyPrefix(string symbol, List<Pending> prefix, CancellationToken token) =>
+        Query(symbol, """
+            SET XACT_ABORT ON;
+            BEGIN TRANSACTION;
+            DECLARE @last bigint,@prior nvarchar(max),@trades nvarchar(max);
+            SELECT @last=Seq,@prior=Trades FROM dbo.MarketViews WITH(UPDLOCK,HOLDLOCK)
+                WHERE Symbol=@symbol;
+            IF @last<>@first-1
+            BEGIN
+                ROLLBACK;
+                SELECT 0;
+                RETURN;
+            END;
+            UPDATE dbo.Outbox SET Sent=1,Attempts=Attempts+1
+                WHERE Symbol=@symbol AND Seq BETWEEN @first AND @seq AND Sent=0;
+            IF @@ROWCOUNT<>@seq-@first+1 THROW 51102,'Missing prefix',1;
+            INSERT dbo.Inbox(Consumer,Symbol,Seq)
+                SELECT 'market-v1',Symbol,Seq FROM dbo.Outbox
+                WHERE Symbol=@symbol AND Seq BETWEEN @first AND @seq;
+            SELECT @trades=N'['+STRING_AGG(value,N',') WITHIN GROUP (ORDER BY n DESC,pos DESC)+N']'
+            FROM (
+                SELECT TOP(100) n,pos,value FROM (
+                    SELECT o.Seq n,CONVERT(int,j.[key]) pos,j.value
+                    FROM dbo.Outbox o CROSS APPLY OPENJSON(o.Payload,'$.trades') j
+                    WHERE Symbol=@symbol AND Seq BETWEEN @first AND @seq
+                    UNION ALL SELECT @last,-CONVERT(int,[key]),value FROM OPENJSON(@prior)
+                ) f ORDER BY n DESC,pos DESC
+            ) recent;
+            UPDATE dbo.MarketViews SET Seq=@seq,Trades=COALESCE(@trades,N'[]'),
+                Frame=(SELECT Payload FROM dbo.Outbox WHERE Symbol=@symbol AND Seq=@seq)
+                WHERE Symbol=@symbol;
+            COMMIT;
+            SELECT 1;
+            """, async cmd =>
+        {
+            cmd.Parameters.AddWithValue("@first", prefix[0].Seq);
+            return (int)(await cmd.ExecuteScalarAsync(token))! == 1;
+        }, token, prefix[^1].Seq);
+
     // A confirmed message may disappear with a broker volume before the consumer commits.
     public async Task<bool> RepairTail(string symbol, CancellationToken token)
     {
@@ -130,7 +193,7 @@ internal sealed class ProjectionStore(LiveSettings settings)
 
     public Task<List<Notification>> Notifications(string symbol, CancellationToken token, long after = 0, int limit = 16) =>
         Query<List<Notification>>(symbol, """
-            SELECT TOP(@limit) o.Payload,o.PrivateUpdates FROM dbo.Inbox i
+            SELECT TOP(@limit) o.Payload,o.PrivateUpdates FROM dbo.Inbox i WITH (INDEX(IX_Inbox_Pending))
             JOIN dbo.Outbox o ON i.Symbol=o.Symbol AND i.Seq=o.Seq
             WHERE i.Consumer='market-v1' AND i.Symbol=@symbol AND i.Notified=0 AND i.Seq>@seq ORDER BY i.Seq
             """, async cmd =>
@@ -146,6 +209,6 @@ internal sealed class ProjectionStore(LiveSettings settings)
 
     public Task Notified(string symbol, long seq, CancellationToken token) =>
         Query(symbol, """
-            UPDATE dbo.Inbox SET Notified=1 WHERE Consumer='market-v1' AND Symbol=@symbol AND Seq<=@seq AND Notified=0
+            UPDATE i SET Notified=1 FROM dbo.Inbox i WITH (INDEX(IX_Inbox_Pending)) WHERE Consumer='market-v1' AND Symbol=@symbol AND Seq<=@seq AND Notified=0
             """, cmd => cmd.ExecuteNonQueryAsync(token), token, seq);
 }

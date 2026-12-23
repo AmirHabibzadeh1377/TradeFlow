@@ -55,7 +55,8 @@ for (const {rate,seconds} of plan) {
   for(let i=0;i<count;i++) {
     if(i && i%(rate*60)===0) console.log({minute:i/(rate*60),filled:seen.size,limited,latest:queue.at(-1)});
     const due = start+i*1000/rate;
-    if(now()<due) await sleep(due-now());
+    const delay = due-now();
+    if(delay>0) await sleep(delay);
     if(pending.size>=128){ limited++; await Promise.race(pending); }
     const p = buy(i,due).finally(()=>pending.delete(p));
     pending.add(p);

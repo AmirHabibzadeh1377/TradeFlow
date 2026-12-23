@@ -43,7 +43,7 @@ public sealed class OrdersHub : Hub
     }
 }
 
-internal sealed record LiveSettings(string Sql, string Broker, string Redis, string Prefix)
+internal sealed record LiveSettings(string Sql, string Broker, string Redis, string Prefix, int BatchSize = 1)
 {
     internal string Queue(string symbol) => $"{Prefix}.market.v1.{symbol}";
     internal string Key(string symbol, long seq) => $"{Prefix}:book:{symbol}:{seq}";
