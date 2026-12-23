@@ -18,6 +18,10 @@ public sealed class TradeEngine
     // The durable worker resolves request keys in SQL, including keys older than its checkpoint.
     internal Outcome ExecuteNew(Command command) => Apply(command, false);
 
+    // Only the owning worker may read these live aggregates, before publishing a snapshot.
+    internal IEnumerable<(long Price, long Quantity)> TopLevels(string symbol, Side side, int depth) =>
+        books[symbol].TopLevels(side, depth);
+
     internal void Restore(string symbol, long seq, IEnumerable<OrderSnapshot> byPriority) =>
         books[symbol].Restore(seq, byPriority);
 

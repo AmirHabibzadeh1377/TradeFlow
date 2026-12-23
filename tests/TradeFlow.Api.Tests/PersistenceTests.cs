@@ -23,6 +23,32 @@ public sealed class PersistenceTests : IDisposable
     private static Task<Decision> Run(Market market, Command input) =>
         market.Submit(input, Guid.NewGuid().ToString())!.WaitAsync(TimeSpan.FromSeconds(15));
 
+    [Fact]
+    public async Task OutboxLevelsMatchCommittedSnapshotAcrossRecovery()
+    {
+        async Task Check(Market market, Command command)
+        {
+            long seq = (await Run(market, command)).Receipt!.CommandSeq!.Value;
+            string payload = db.Scalar($"SELECT Payload FROM dbo.Outbox WHERE Symbol='DEMO' AND Seq={seq}");
+            MarketFrame frame = JsonSerializer.Deserialize<MarketFrame>(payload, JsonSerializerOptions.Web)!;
+            Assert.Equal(seq, frame.Seq);
+            Assert.Equal(market.Current.Levels(Side.Buy, 10), frame.Bids);
+            Assert.Equal(market.Current.Levels(Side.Sell, 10), frame.Asks);
+        }
+
+        await using (Market market = Start(1))
+        {
+            await Check(market, sell);
+            await Check(market, sell with { RequestId = "s2", OrderId = "S2" });
+            await Check(market, buy);
+            await Check(market, buy with { RequestId = "b2", OrderId = "B2", Quantity = 0 });
+        }
+        await using Market restored = Start();
+        await Check(restored, new CancelOrder("DEMO", "a", "cancel", "S"));
+        await Check(restored, buy with { RequestId = "b3", OrderId = "B3", Quantity = 10,
+            Kind = OrderKind.Limit, Tif = TimeInForce.GTC, PriceTicks = 101 });
+    }
+
     [Theory, InlineData(false), InlineData(true)]
     public async Task FaultOnMatchingCommand(bool after)
     {

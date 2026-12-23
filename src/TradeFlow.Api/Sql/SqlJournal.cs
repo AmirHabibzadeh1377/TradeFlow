@@ -89,7 +89,7 @@ internal sealed class SqlJournal(string settings, string symbol, int interval,
         return new(receipt, row.GetString(2));
     }
 
-    public void Append(Command input, Receipt receipt, Snapshot state, string trace)
+    public void Append(Command input, Receipt receipt, Snapshot state, MarketFrame frame, string trace)
     {
         IEnumerable<string> changed = receipt.Executions.Select(e => e.MakerOrderId);
         if (receipt.Order != null) changed = changed.Append(input.OrderId);
@@ -99,12 +99,7 @@ internal sealed class SqlJournal(string settings, string symbol, int interval,
             OrderSnapshot o = entry.Order;
             return new { o.Source, o.Status, o.FilledQty, o.LeavesQty, o.CancelledQty,
                 o.ExpiredQty, o.Notional, entry.AcceptedSeq, entry.Reason };
-        });
-        var frame = new
-        {
-            symbol, seq = state.Seq, bids = state.Levels(Side.Buy, 10), asks = state.Levels(Side.Sell, 10),
-            trades = receipt.Executions.Select(Fill.From)
-        };
+        }).ToArray();
         using SqlCommand query = Query(AppendSql);
         Identity(query, input);
         query.Parameters.AddWithValue("@seq", state.Seq);

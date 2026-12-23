@@ -30,7 +30,9 @@ async function post(i) {
     status = response.status;
     const receipt = await response.json();
     seq = receipt.commandSeq;
-    if (!response.ok || receipt.order?.status !== 'Expired' || receipt.order.orderId !== key)
+    if (status !== 200 || !Number.isSafeInteger(seq) ||
+        (i < 0 ? seq !== -i : seq <= warmup || seq > warmup + count) ||
+        receipt.order?.status !== 'Expired' || receipt.order.orderId !== key)
       error = receipt.code || 'UnexpectedReceipt';
   } catch(e) { error = e.name; }
   return {i,status,seq,error,ms:performance.now()-t};
@@ -56,12 +58,14 @@ await Promise.all(Array.from({length:clients},async()=>{
 const elapsedMs = performance.now()-start;
 done=true;
 await monitor;
-let final = await ops();
+const atCompletion = await ops();
+let final = atCompletion;
 const deadline = performance.now()+60000;
 while ((final.unsent || final.seq !== final.projected) && performance.now()<deadline) {
   await sleep(250);
   final = await ops();
 }
+const settledMs = performance.now()-start-elapsedMs;
 const ordered = samples.map(r=>r.ms).sort((a,b)=>a-b);
 const percentile = p => ordered[Math.ceil(p*count)-1];
 const errors = samples.filter(r=>r.error).length;
@@ -71,7 +75,7 @@ const summary = {count,clients,warmup,elapsedMs,p50Ms:percentile(.5),p95Ms:perce
   converged:final.seq===final.projected && !final.unsent};
 const report = {commit,run,utc:new Date().toISOString(),host:platform()+' '+release(),cpu:cpus()[0].model,
   client:process.version,runtime:final.runtime,profile:'ALT Buy 1 Market IOC, empty book, unique keys, no retries',
-  summary,initial,final,queue,samples};
+  summary,initial,atCompletion,settledMs,final,queue,samples};
 mkdirSync('.artifacts',{recursive:true});
 writeFileSync(output,JSON.stringify(report,null,2)+'\n');
 console.log(summary);

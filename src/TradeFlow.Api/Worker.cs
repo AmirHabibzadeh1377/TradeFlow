@@ -93,9 +93,13 @@ public sealed class Market : IAsyncDisposable
         long bytes = GC.GetAllocatedBytesForCurrentThread();
         Receipt receipt = engine.ExecuteNew(command).Receipt;
         Snapshot next = current.Advance(receipt, engine);
+        Level[] Top(Side side) => engine.TopLevels(symbol, side, 10)
+            .Select(item => new Level(item.Price, item.Quantity)).ToArray();
+        MarketFrame frame = new(symbol, next.Seq, Top(Side.Buy), Top(Side.Sell),
+            receipt.Executions.Select(Fill.From).ToArray());
         PrepareBytes.Record(GC.GetAllocatedBytesForCurrentThread() - bytes);
         PrepareTime.Record(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
-        journal.Append(command, receipt, next, trace);
+        journal.Append(command, receipt, next, frame, trace);
         current = next;
         return new(receipt, trace);
     }

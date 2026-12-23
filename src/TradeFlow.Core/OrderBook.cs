@@ -19,6 +19,9 @@ internal sealed class OrderBook
     internal IEnumerable<OrderSnapshot> OpenOrders => index.Values.Select(entry => entry.Node.Value);
     private SortedDictionary<long, PriceLevel> Levels(Side side) => side == Side.Buy ? bids : asks;
 
+    internal IEnumerable<(long Price, long Quantity)> TopLevels(Side side, int depth) =>
+        Levels(side).Take(depth).Select(pair => (pair.Key, pair.Value.Volume));
+
     private ResultCode Validate(Command command)
     {
         if (command is PlaceOrder p)
