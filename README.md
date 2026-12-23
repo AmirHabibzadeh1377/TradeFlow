@@ -170,7 +170,10 @@ gap or inconsistent replay disables that symbol (HTTP 503). Inspect the critical
 resolve the cause and restart. Missing database connectivity at migration stops startup.
 There is no automatic fallback to an empty book.
 
-1. The writer looks up the typed command by symbol, owner and request key in SQL.
+1. The single writer rebuilds a fixed 128 KiB presence bitmap per symbol from
+   SQL at recovery and sets bits after commit. A clear bit rules out a prior
+   owner/request pair. A set bit always requires a SQL lookup, including hash
+   collisions. Uncertain commits always check SQL after recovery.
    An exact retry returns the saved receipt and original rejection trace if applicable.
 2. The private engine computes the result and prepares an immutable read view.
    SQL conditionally advances the sequence and writes the command, receipt, changed
@@ -228,7 +231,9 @@ stable. `Live__Enabled=false` pauses delivery while writes accumulate.
   triggers a read from SQL and repairs the cache. For deeper books or projection lag HTTP uses
   the committed in-process snapshot to preserve read-after-write behavior.
 * Pending notifications survive restart. A crash between broadcast and marking
-  Notified can repeat a frame. Deduplicate public frames by symbol and sequence,
+  Notified can repeat up to 16 frames. A single broadcaster marks only
+  a successfully sent prefix. A matching confirmed delivery updates Sent and
+  the projection in the same SQL transaction before acknowledgement. Deduplicate public frames by symbol and sequence,
   private updates by symbol, sequence and order ID. This implementation targets
   one local API process. It has no distributed SignalR backplane.
 

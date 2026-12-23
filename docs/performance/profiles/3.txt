@@ -1,0 +1,35 @@
+wait_type waiting_tasks_count wait_time_ms
+--------- ------------------- ------------
+PREEMPTIVE_OS_FLUSHFILEBUFFERS 531 3218
+WRITELOG 543 930
+MEMORY_ALLOCATION_EXT 25903 177
+LATCH_EX 1 99
+PREEMPTIVE_OS_WRITEFILEGATHER 1 77
+WAIT_ON_SYNC_STATISTICS_REFRESH 7 57
+SOS_SCHEDULER_YIELD 703 26
+PAGELATCH_EX 526 21
+WRITE_COMPLETION 5 7
+PAGEIOLATCH_EX 4 5
+PAGELATCH_SH 521 4
+IO_COMPLETION 4 2
+PREEMPTIVE_OS_FILEOPS 2 2
+PAGEIOLATCH_UP 1 1
+calls cpu_ms elapsed_ms reads statement_text
+----- ------ ---------- ----- --------------
+520 386 397 8448 INSERT @delta SELECT * FROM OPENJSON(@changes) WITH (     OrderId varchar(6
+520 194 205 3124 UPDATE dbo.Inbox SET Notified=1 WHERE Consumer='market-v1' AND Symbol=@symb
+520 157 162 8422 INSERT dbo.Commands(Symbol,Seq,OwnerId,RequestId,InputJson,ReceiptJson,Trac
+520 134 135 1040 SELECT @last=Seq,@prior=Trades FROM dbo.MarketViews WITH(UPDLOCK,HOLDLOCK)
+520 118 233 6330 UPDATE dbo.Outbox SET Sent=@sent,Attempts=Attempts+1,     NextAttemptUtc=DA
+520 89 90 1560 UPDATE dbo.MarketViews SET Seq=@next,Frame=@frame,Trades=COALESCE(@trades,'
+520 88 188 1560 UPDATE dbo.Symbols SET LastCommandSeq=@seq WHERE Symbol=@symbol AND LastCom
+520 83 84 5662 INSERT dbo.Orders(Symbol,OrderId,OwnerId,AcceptedSeq,Side,Kind,Tif,PriceTic
+520 81 84 6573 INSERT dbo.Outbox(Symbol,Seq,Payload,PrivateUpdates) VALUES(@symbol,@seq,@f
+520 63 63 0 SELECT @trades=(     SELECT TOP(100) JSON_VALUE(value,'$.tradeId') AS trade
+520 38 39 1040 IF @@ROWCOUNT<>(SELECT COUNT(*) FROM @delta WHERE AcceptedSeq<@seq)     THR
+520 36 39 3450 INSERT dbo.Inbox(Consumer,Symbol,Seq) VALUES('market-v1',@symbol,@next); CO
+520 36 36 1040 IF NOT EXISTS(SELECT 1 FROM dbo.Outbox WHERE Symbol=@symbol AND Seq=@seq
+520 34 34 1038 IF EXISTS(SELECT 1 FROM dbo.Inbox WHERE Consumer='market-v1' AND Symbol=@sy
+num_of_writes io_stall_write_ms
+------------- -----------------
+2121 2262

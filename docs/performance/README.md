@@ -60,7 +60,121 @@ document variability and the measured commits.
 
 ## API load
 
-[Latest raw samples](api.json) · [Restart checks](api-runs/restart.json)
+[Raw run 10](api.json) · [All measured commits and restart checks](profiles/summary.json) · [Previous comparison](#previous-api-load-report)
+
+The median of three final runs was **67.86 requests/s**, up 57.6% from the
+previous 43.04 median. It remains 6.6% below the historical single 72.63 sample.
+On this Windows 11 i7-1355U host, Node 24.24.0 drove .NET 10.0.16 over loopback
+on port 15080. Each isolated Docker Compose project used SQL Server 2022
+Developer, RabbitMQ 4 and Redis 7. We sent 20 sequential warmups and 500
+timed one-lot Market IOC buys with unique keys, one demo owner, eight
+closed-loop workers, no retries and an empty ALT book. This measures durable
+expiry and publication, not matching throughput. Latency includes response parsing.
+
+| Median per metric | Previous report | Profiled baseline | Final | vs previous | vs baseline |
+|---|---:|---:|---:|---:|---:|
+| Requests/s | 43.04 | 41.41 | 67.86 | +57.6% | +63.8% |
+| p50 ms | 155.52 | 176.95 | 112.76 | -27.5% | -36.3% |
+| p95 ms | 253.45 | 318.12 | 152.05 | -40.0% | -52.2% |
+| p99 ms | 284.06 | 415.94 | 244.16 | -14.0% | -41.3% |
+
+### Diagnosis
+
+The single writer serializes one durable transaction per command. In baseline
+run 1, SQL execution and commit consumed 9.67 of 11.37 seconds. Engine and
+view preparation took 59 ms total. In run 2 the test paused only RabbitMQ
+and polled for sequence 520 before restarting it. SQL execution still took
+5.23 s, versus 5.18 and 5.46 s in runs 1 and 3. This control does not
+implicate synchronous broker delivery as the main wait. Its drain time
+includes broker startup and is excluded from all medians.
+
+* The baseline's busiest captured SQL statement by CPU was the order delta
+  staging insert (386 ms across 520 calls in run 3). We now parse directly
+  into the required writes, skip empty update/fill paths and reuse a prepared
+  SQL command. A bounded key bitmap avoids SQL misses. A possible hit still
+  reads the original receipt. Median SQL execution fell from 5,455 to 1,958 ms
+  per 500 commands. This is the combined effect observed for the write path,
+  not a CPU saving attributable to that one statement.
+* Broker-confirmed messages now share the projection commit on matching
+  delivery. One broadcaster checkpoints successful sends in groups of up to
+  16, polling again after 50 ms for partial groups. A crash can repeat the
+  pending prefix. Inbox deduplication and post-commit acknowledgement remain.
+  Notification updates fell from 520 in run 3 to 34, 33 and 33. Median log
+  file writes at inspection fell from 2,153 to 1,219 (-43.4%).
+* Durable commit remains sensitive to storage. Runs 9 and 10 used identical
+  binaries and inputs apart from unique keys. Commit rose from 4,465 to
+  9,645 ms, accounting for 97% of the 5,333 ms increase in elapsed time.
+  The writer's SQL flush and WRITELOG waits rose in parallel. The last
+  baseline rerun also slowed. No delayed durability or command grouping
+  was enabled. The original historical sample lacks phase counters, so
+  neither its exact host conditions nor a specific physical device cause
+  can be established. Shared-host timing and three runs per version limit
+  inference. The final range was 39.36–67.92 requests/s.
+
+### Measurements in execution order
+
+Runs 1, 3 and 11 used the original path with counters (b355dd4). Run 4
+changed only the journal path (2d3d8da). Runs 5–7 added combined confirmation
+and notification batches (07cdc56). Runs 8–10 used the final bounded
+checkpoint cursor (600806e). We used per-run nearest-rank percentiles and
+compared medians of runs 1/3/11 and 8/9/10, without dropping slow runs.
+
+All 5,500 timed responses were HTTP 200 with the expected Expired receipt.
+Every run returned sequences 21–520 exactly once and reached 520 committed,
+520 projected and zero unsent before and after an app restart. Peak worker
+waiting depth was seven. Drain is time to observe convergence after the last
+timed response, including observer shutdown and polling. It excludes any
+subsequent time to finish client notifications.
+
+| Run | Variant | Requests/s | p50 ms | p95 ms | p99 ms | Drain ms | Evidence |
+|---|---|---:|---:|---:|---:|---:|---|
+| [1](profiles/1.json) | Baseline | 43.96 | 165.3 | 285.1 | 415.9 | 5789 | [SQL](profiles/1.txt) |
+| [2](profiles/2.json) | Broker paused | 35.70 | 216.2 | 331.3 | 409.5 | 34335 | [SQL](profiles/2.txt) |
+| [3](profiles/3.json) | Baseline | 41.41 | 177.0 | 318.1 | 406.8 | 2198 | [SQL](profiles/3.txt) |
+| [4](profiles/4.json) | SQL only | 42.51 | 185.1 | 325.6 | 432.6 | 5738 | [SQL](profiles/4.txt) |
+| [5](profiles/5.json) | Relay v1 | 33.84 | 217.8 | 398.6 | 471.6 | 2253 | [SQL](profiles/5.txt) |
+| [6](profiles/6.json) | Relay v1 | 80.61 | 98.7 | 133.7 | 197.9 | 809 | [SQL](profiles/6.txt) |
+| [7](profiles/7.json) | Relay v1 | 35.76 | 207.3 | 368.9 | 526.6 | 1208 | [SQL](profiles/7.txt) |
+| [8](profiles/8.json) | Final | 67.92 | 112.8 | 149.5 | 244.2 | 1373 | [SQL](profiles/8.txt) |
+| [9](profiles/9.json) | Final | 67.86 | 112.4 | 152.0 | 197.2 | 1376 | [SQL](profiles/9.txt) |
+| [10](api.json) | Final | 39.36 | 193.4 | 293.2 | 360.0 | 1187 | [SQL](profiles/10.txt) |
+| [11](profiles/11.json) | Baseline | 29.40 | 258.8 | 433.2 | 516.2 | 4106 | [SQL](profiles/11.txt) |
+
+### Phase timings and SQL evidence
+
+Elapsed through Commit are milliseconds for the 500 timed requests. Worker
+counters are cumulative per symbol since process start. Subtract the warmed
+sample from atCompletion. They exclude queue waits. Execute includes client
+and server time. Writes and Stall (ms) are cumulative database log-file
+counts at inspection. Flush and WRITELOG (ms) are cumulative ALT writer
+session waits. SQL counters include startup, warmup and drain, may overlap
+and must not be added to client times. The first two runs only captured
+waits and file statistics. Other SQL files include a top-14 query sample.
+
+| Run | Variant | Elapsed | Lookup | Prepare | Encode | Begin | Execute | Commit | Writes | Stall | Flush | WRITELOG | Evidence |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| [1](profiles/1.json) | Baseline | 11373 | 788 | 59 | 159 | 629 | 5181 | 4494 | 2233 | 5598 | 3259 | 690 | [SQL](profiles/1.txt) |
+| [2](profiles/2.json) | Broker paused | 14006 | 753 | 46 | 138 | 640 | 5232 | 7141 | 2197 | 11130 | 4426 | 2258 | [SQL](profiles/2.txt) |
+| [3](profiles/3.json) | Baseline | 12073 | 853 | 59 | 162 | 670 | 5455 | 4800 | 2121 | 2262 | 3218 | 930 | [SQL](profiles/3.txt) |
+| [4](profiles/4.json) | SQL only | 11761 | 0 | 68 | 192 | 850 | 2401 | 8191 | 2197 | 6642 | 5223 | 2334 | [SQL](profiles/4.txt) |
+| [5](profiles/5.json) | Relay v1 | 14777 | 0 | 57 | 165 | 863 | 2595 | 11014 | 1609 | 7548 | 7845 | 2839 | [SQL](profiles/5.txt) |
+| [6](profiles/6.json) | Relay v1 | 6202 | 0 | 41 | 123 | 578 | 1624 | 3782 | 1602 | 1455 | 2664 | 606 | [SQL](profiles/6.txt) |
+| [7](profiles/7.json) | Relay v1 | 13982 | 0 | 62 | 138 | 814 | 2492 | 10343 | 1575 | 9706 | 6313 | 3730 | [SQL](profiles/7.txt) |
+| [8](profiles/8.json) | Final | 7362 | 0 | 63 | 152 | 659 | 1958 | 4456 | 1219 | 1287 | 3149 | 756 | [SQL](profiles/8.txt) |
+| [9](profiles/9.json) | Final | 7369 | 0 | 54 | 223 | 645 | 1882 | 4465 | 1227 | 1236 | 3152 | 698 | [SQL](profiles/9.txt) |
+| [10](api.json) | Final | 12702 | 37 | 51 | 134 | 659 | 2096 | 9645 | 1217 | 6940 | 5748 | 3566 | [SQL](profiles/10.txt) |
+| [11](profiles/11.json) | Baseline | 17008 | 920 | 48 | 192 | 709 | 5708 | 9363 | 2153 | 9031 | 6734 | 2581 | [SQL](profiles/11.txt) |
+
+Use the [reproduction steps](#reproduce) below on a fresh isolated stack.
+Run [profile.sql](../../tools/profile.sql) as a diagnostic administrator in
+that isolated SQL instance immediately after drain, before restarting the app.
+No additional application permissions are needed. Check ALT /ops after
+restart. Validate the timings with `node tools/load-report.mjs .artifacts/load.json`.
+
+## Previous API load report
+
+
+[Previous raw samples](api-runs/421495b-f.json) · [Restart checks](api-runs/restart.json)
 
 Windows 11 x64, i7-1355U, Node 24.24.0, Docker Desktop on loopback port
 15080, .NET 10.0.16, SQL Server 2022 Developer, RabbitMQ 4 and Redis 7.
@@ -79,7 +193,7 @@ Percentiles use nearest ranks. The last row is the published run.
 | [04ae03f](api-runs/04ae03f-c.json) | 10.21 | 48.95 | 157.69 | 270.63 | 303.83 | 188 |
 | [04ae03f](api-runs/04ae03f-d.json) | 11.46 | 43.64 | 175.00 | 281.28 | 332.18 | 149 |
 | [421495b](api-runs/421495b-e.json) | 12.07 | 41.44 | 155.52 | 392.39 | 510.43 | 127 |
-| [421495b](api.json) | 11.62 | 43.04 | 175.40 | 253.45 | 284.06 | 117 |
+| [421495b](api-runs/421495b-f.json) | 11.62 | 43.04 | 175.40 | 253.45 | 284.06 | 117 |
 
 All runs had 0/500 errors, HTTP 200 and each command sequence from 21 to
 520 exactly once. Observed waiting depth peaked at seven, both in the

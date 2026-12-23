@@ -48,6 +48,13 @@ public sealed class HttpTests : IAsyncLifetime
         string data = await Send("DEMO/ops", 200, "operator");
         Assert.Equal(1, Read(data).GetProperty("unsent").GetInt64());
         Assert.Equal(0, Read(data).GetProperty("waiting").GetInt32());
+        JsonElement phases = Read(data).GetProperty("timings");
+        Assert.Equal(1, phases.GetProperty("commits").GetInt64());
+        Assert.Equal(0d, phases.GetProperty("lookupMs").GetDouble());
+        await Send("DEMO/orders", 200, "a", "s", Ask);
+        JsonElement replay = Read(await Send("DEMO/ops", 200, "operator")).GetProperty("timings");
+        Assert.Equal(1, replay.GetProperty("commits").GetInt64());
+        Assert.True(replay.GetProperty("lookupMs").GetDouble() > 0);
         Assert.DoesNotContain("owner", data);
     }
 
