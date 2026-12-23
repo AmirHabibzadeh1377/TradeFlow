@@ -27,13 +27,21 @@ namespace TradeFlow.Api
                 json.Converters.Add(new JsonStringEnumConverter(allowIntegerValues: false));
             });
             int capacity = builder.Configuration.GetValue("QueueCapacity", 1024);
-            int budget = builder.Configuration.GetValue("MaxCommands", 100_000);
-            if (capacity < 1 || budget < 1) throw new ArgumentOutOfRangeException(nameof(capacity));
-            foreach (string symbol in new[] { "DEMO", "ALT" })
-                builder.Services.AddKeyedSingleton<Market>(symbol, (_, _) =>
-                    new Market(capacity, budget, symbol == "DEMO" ? demoGate : null));
+            int interval = builder.Configuration.GetValue("SnapshotInterval", 1000);
+            long budget = builder.Configuration.GetValue("MaxCommands", 100_000L);
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(capacity);
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(interval);
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(budget);
+            string settings = builder.Configuration.GetConnectionString("TradeFlow") ?? Database.Local;
+            Database.Migrate(settings);
+            string[] symbols = ["DEMO", "ALT"];
+            foreach (string symbol in symbols)
+                builder.Services.AddKeyedSingleton<Market>(symbol, (services, _) =>
+                    new Market(symbol, capacity, new SqlJournal(settings, symbol, interval),
+                        services.GetRequiredService<ILogger<Market>>(), symbol == "DEMO" ? demoGate : null, budget));
 
             WebApplication app = builder.Build();
+            foreach (string symbol in symbols) app.Services.GetRequiredKeyedService<Market>(symbol);
             app.UseStatusCodePages(async status =>
             {
                 HttpContext ctx = status.HttpContext;
@@ -46,6 +54,7 @@ namespace TradeFlow.Api
                 string symbol = (string)ctx.Request.RouteValues["symbol"]!;
                 Market? market = ctx.RequestServices.GetKeyedService<Market>(symbol);
                 if (market == null) return Endpoints.Error(ctx, 404, "UnknownSymbol");
+                if (!market.Available) return Endpoints.Error(ctx, 503, "SymbolUnavailable");
                 ctx.Items["market"] = market;
                 return await next(context);
             });

@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Text.Json.Serialization;
 
 namespace TradeFlow.Core;
 
@@ -13,6 +14,8 @@ public enum ResultCode
 }
 public enum EventKind { OrderAccepted, TradeExecuted, OrderRested, OrderExpired, OrderCancelled, CommandRejected }
 
+[JsonDerivedType(typeof(PlaceOrder), "Place")]
+[JsonDerivedType(typeof(CancelOrder), "Cancel")]
 public abstract record Command(string Symbol, string OwnerId, string RequestId, string OrderId);
 public sealed record CancelOrder(string Symbol, string OwnerId, string RequestId, string OrderId)
     : Command(Symbol, OwnerId, RequestId, OrderId);

@@ -1,0 +1,170 @@
+using System.Text.Json;
+using Microsoft.Extensions.Logging.Abstractions;
+using TradeFlow.Core;
+
+namespace TradeFlow.Api.Tests;
+
+public sealed class PersistenceTests : IDisposable
+{
+    private readonly TestDatabase db = new();
+    private readonly PlaceOrder sell = new("DEMO", "a", "s", "S", Side.Sell, OrderKind.Limit, TimeInForce.GTC, 5, 100);
+    private readonly PlaceOrder buy = new("DEMO", "b", "b", "B", Side.Buy, OrderKind.Market, TimeInForce.IOC, 3, null);
+
+    public PersistenceTests() => Database.Migrate(db.Settings);
+    public void Dispose() => db.Dispose();
+
+    private Market Start(int interval = 1000, Action<FaultPoint>? fault = null, string symbol = "DEMO") =>
+        new(symbol, 1024, new SqlJournal(db.Settings, symbol, interval, fault), NullLogger.Instance);
+
+    private static Task<Decision> Run(Market market, Command input) =>
+        market.Submit(input, Guid.NewGuid().ToString())!.WaitAsync(TimeSpan.FromSeconds(15));
+
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task FaultOnMatchingCommand(bool after)
+    {
+        int hits = 0;
+        FaultPoint target = after ? FaultPoint.AfterCommit : FaultPoint.BeforeCommit;
+        await using (Market market = Start(fault: point =>
+        {
+            if (point == target && ++hits == 2) throw new IOException("Simulated disconnect");
+        }))
+        {
+            await Run(market, sell);
+            Decision result = await Run(market, buy);
+            Assert.True(market.Available, market.Failure?.ToString());
+            Assert.Equal(2, hits);
+            Assert.Equal(after ? 2 : 1, market.Current.Seq);
+            Assert.Equal(after ? 2 : 5, market.Current.Orders["S"].Order.LeavesQty);
+            Assert.Equal(after ? 1 : 0, db.Count("Executions"));
+            Assert.Equal(after ? 2 : 1, db.Count("Commands"));
+            Assert.Equal(after ? 2 : 1, db.Count("Orders"));
+            Assert.Equal(after ? 4 : 2, db.Count("Events"));
+            Assert.Equal(after ? 2 : 1, db.Count("Outbox"));
+            if (after) Assert.Single(result.Receipt!.Executions);
+            else Assert.Equal("WriteNotCommitted", result.Error);
+            Decision retry = await Run(market, buy);
+            Assert.Equal(2, retry.Receipt!.CommandSeq);
+            Assert.Equal(after ? 2 : 3, hits);
+        }
+        await using Market reopened = Start();
+        Assert.True(reopened.Available);
+        Assert.Single((await Run(reopened, buy)).Receipt!.Executions);
+        Assert.Equal(1, db.Count("Executions"));
+        Assert.Equal(2, db.Count("Outbox"));
+        Assert.Equal("DEMO:2:1", reopened.Current.Trades.Single().TradeId);
+        string frame = db.Scalar("SELECT Payload FROM dbo.Outbox WHERE Seq=2");
+        Assert.DoesNotContain("OwnerId", frame, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("OrderId", frame, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(2, JsonDocument.Parse(frame).RootElement.GetProperty("asks")[0].GetProperty("quantity").GetInt32());
+    }
+
+    [Fact]
+    public async Task CheckpointPreservesPriorityCaseSensitiveKeysAndHistoricalResponses()
+    {
+        string previous;
+        Decision rejected;
+        await using (Market market = Start(3))
+        {
+            previous = JsonSerializer.Serialize((await Run(market, sell)).Receipt);
+            await Run(market, sell with { RequestId = "S", OrderId = "s" });
+            rejected = await Run(market, buy with { RequestId = "invalid", Quantity = 0 });
+            await Run(market, buy);
+        }
+        Database.Migrate(db.Settings);
+        Assert.Equal(1, db.Count("Snapshots"));
+        await using Market restored = Start(3);
+        Assert.True(restored.Available);
+        Assert.Equal(4, restored.Current.Seq);
+        Assert.Equal(previous, JsonSerializer.Serialize((await Run(restored, sell)).Receipt));
+        Assert.Equal(rejected.TraceId, (await Run(restored, buy with { RequestId = "invalid", Quantity = 0 })).TraceId);
+        Assert.Equal(ResultCode.IdempotencyConflict, (await Run(restored, sell with { Quantity = 6 })).Receipt!.ResultCode);
+        Assert.Equal(4, db.Count("Outbox"));
+        Decision next = await Run(restored, buy with { OrderId = "B2", RequestId = "b2" });
+        Assert.Equal(new[] { "S", "s" }, next.Receipt!.Executions.Select(e => e.MakerOrderId));
+        await Run(restored, new CancelOrder("DEMO", "a", "cancel", "s"));
+        Assert.Equal("Cancelled", restored.Current.Orders["s"].Order.Status.ToString());
+        Assert.Equal("OwnerRequest", db.Scalar("SELECT Reason FROM dbo.Orders WHERE OrderId='s'"));
+    }
+
+    [Fact]
+    public async Task SingleWriterAndSequenceConflict()
+    {
+        await using Market first = Start();
+        Assert.True(first.Available);
+        await using Market blocked = Start();
+        Assert.False(blocked.Available);
+        await using Market alt = Start(symbol: "ALT");
+        Assert.True(alt.Available);
+        db.Change("UPDATE dbo.Symbols SET LastCommandSeq=5 WHERE Symbol='DEMO'");
+        Assert.Equal("SymbolUnavailable", (await Run(first, sell)).Error);
+        Assert.False(first.Available);
+        Assert.Equal(0, db.Count("Commands"));
+        Assert.Equal(0, db.Count("Outbox"));
+    }
+
+    [Theory]
+    [InlineData("UPDATE dbo.Commands SET EngineVersion=99")]
+    [InlineData("UPDATE dbo.Symbols SET LastCommandSeq=7 WHERE Symbol='DEMO'")]
+    [InlineData("UPDATE dbo.Executions SET Quantity=1")]
+    [InlineData("UPDATE dbo.Events SET SchemaVersion=99")]
+    public async Task CorruptJournalFailsClosed(string change)
+    {
+        await using (Market market = Start())
+        {
+            await Run(market, sell);
+            await Run(market, buy);
+        }
+        db.Change(change);
+        await using Market restored = Start();
+        Assert.False(restored.Available);
+        Assert.Null(restored.Submit(buy, "request"));
+        Assert.Equal(2, db.Count("Outbox"));
+    }
+
+    [Fact]
+    public async Task PrivateWorkingStateStaysInvisibleUntilCommit()
+    {
+        TaskCompletionSource waiting = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        using ManualResetEventSlim release = new();
+        await using Market market = Start(fault: point =>
+        {
+            if (point != FaultPoint.BeforeCommit) return;
+            waiting.TrySetResult();
+            if (!release.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException();
+        });
+        Task<Decision> pending = Run(market, sell);
+        try
+        {
+            await waiting.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.False(pending.IsCompleted);
+            Assert.Empty(market.Current.Orders);
+            Assert.Equal(0, market.Current.Seq);
+        }
+        finally { release.Set(); }
+        Assert.Equal(1, (await pending).Receipt!.CommandSeq);
+        Assert.Equal(1, market.Current.Seq);
+    }
+
+    [Theory]
+    [InlineData("UPDATE dbo.Snapshots SET FormatVersion=2")]
+    [InlineData("UPDATE dbo.Snapshots SET Payload=N'{}'")]
+    public async Task InvalidCheckpointDisablesOnlyAffectedSymbol(string change)
+    {
+        await using (Market market = Start(1)) await Run(market, sell);
+        db.Change(change);
+        await using Market broken = Start();
+        await using Market healthy = Start(symbol: "ALT");
+        Assert.False(broken.Available);
+        Assert.True(healthy.Available);
+    }
+
+    [Fact]
+    public async Task BudgetStillAllowsPersistentRetries()
+    {
+        await using Market market = new("DEMO", 2, new SqlJournal(db.Settings, "DEMO", 10),
+            NullLogger.Instance, maxCommands: 1);
+        await Run(market, sell);
+        Assert.Equal("SessionLimit", (await Run(market, buy)).Error);
+        Assert.Equal(1, (await Run(market, sell)).Receipt!.CommandSeq);
+    }
+}

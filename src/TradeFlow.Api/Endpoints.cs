@@ -51,7 +51,7 @@ internal static class Endpoints
         }
         // Client disconnection must not cancel an admitted command.
         Decision decision = await pending;
-        if (decision.Receipt is not Receipt r) return Error(ctx, 503, "SessionLimit");
+        if (decision.Receipt is not Receipt r) return Error(ctx, 503, decision.Error ?? "SymbolUnavailable");
         int status = r.ResultCode switch
         {
             ResultCode.Accepted => 200,
@@ -102,11 +102,7 @@ internal static class Endpoints
     {
         if (depth is < 1 or > 50) return Error(ctx, 400, "InvalidDepth");
         Snapshot view = MarketFor(ctx).Current;
-        object Levels(Side side) => view.Orders.Values.Select(e => e.Order)
-            .Where(o => o.LeavesQty > 0 && o.Source.Side == side)
-            .GroupBy(o => o.Source.PriceTicks!.Value)
-            .OrderBy(g => side == Side.Buy ? -g.Key : g.Key)
-            .Take(depth ?? 10).Select(g => new { priceTicks = g.Key, quantity = g.Sum(o => o.LeavesQty) });
-        return Results.Ok(new { asOfSeq = view.Seq, bids = Levels(Side.Buy), asks = Levels(Side.Sell) });
+        int count = depth ?? 10;
+        return Results.Ok(new { asOfSeq = view.Seq, bids = view.Levels(Side.Buy, count), asks = view.Levels(Side.Sell, count) });
     }
 }

@@ -13,12 +13,17 @@ public sealed class TradeEngine
     public bool HasRequest(Command command) =>
         requests.ContainsKey((command.Symbol, command.OwnerId, command.RequestId));
 
-    public Outcome Execute(Command command)
+    public Outcome Execute(Command command) => Apply(command, true);
+
+    // The durable worker resolves request keys in SQL, including keys older than its checkpoint.
+    internal Outcome ExecuteNew(Command command) => Apply(command, false);
+
+    internal void Restore(string symbol, long seq, IEnumerable<OrderSnapshot> byPriority) =>
+        books[symbol].Restore(seq, byPriority);
+
+    private Outcome Apply(Command command, bool cache)
     {
-        if (command is not (PlaceOrder or CancelOrder) || !Valid(command.Symbol) ||
-            !Valid(command.OwnerId) || !Valid(command.RequestId) || !Valid(command.OrderId) ||
-            command is PlaceOrder p && (!Enum.IsDefined(p.Kind) || !Enum.IsDefined(p.Side) || !Enum.IsDefined(p.Tif)))
-            return Error(ResultCode.InvalidFormat);
+        if (!WellFormed(command)) return Error(ResultCode.InvalidFormat);
         if (!books.TryGetValue(command.Symbol, out OrderBook? book))
             return Error(ResultCode.UnknownSymbol);
 
@@ -27,12 +32,17 @@ public sealed class TradeEngine
             return saved.Command == command ? new(saved.Receipt, true) : Error(ResultCode.IdempotencyConflict);
 
         Receipt receipt = book.Apply(command);
-        requests.Add(key, (command, receipt));
+        if (cache) requests.Add(key, (command, receipt));
 #if DEBUG
         book.Verify();
 #endif
         return new(receipt);
     }
+
+    internal static bool WellFormed(Command command) =>
+        command is PlaceOrder or CancelOrder && Valid(command.Symbol) && Valid(command.OwnerId) &&
+        Valid(command.RequestId) && Valid(command.OrderId) &&
+        (command is not PlaceOrder p || (Enum.IsDefined(p.Kind) && Enum.IsDefined(p.Side) && Enum.IsDefined(p.Tif)));
 
     private static bool Valid(string value) => value is { Length: >= 1 and <= 64 } &&
         value.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');

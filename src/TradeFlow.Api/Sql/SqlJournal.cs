@@ -1,0 +1,127 @@
+using System.Data;
+using System.Text.Json;
+using Microsoft.Data.SqlClient;
+using TradeFlow.Core;
+
+namespace TradeFlow.Api;
+
+internal enum FaultPoint { BeforeCommit, AfterCommit }
+
+internal sealed class SqlJournal(string settings, string symbol, int interval,
+    Action<FaultPoint>? inject = null) : IDisposable
+{
+    private static readonly string AppendSql = Database.Script("Append");
+    private SqlConnection connection = null!;
+
+    private SqlCommand Query(string sql)
+    {
+        SqlCommand query = new(sql, connection);
+        query.Parameters.Add("@symbol", SqlDbType.VarChar, 64).Value = symbol;
+        return query;
+    }
+
+    private static void Identity(SqlCommand query, Command command)
+    {
+        query.Parameters.Add("@owner", SqlDbType.VarChar, 64).Value = command.OwnerId;
+        query.Parameters.Add("@key", SqlDbType.VarChar, 64).Value = command.RequestId;
+    }
+
+    public (TradeEngine Engine, Snapshot State) Recover()
+    {
+        Dispose();
+        // A session lock must never be returned to a pool or silently reconnected.
+        SqlConnectionStringBuilder config = new(settings)
+        {
+            Pooling = false, ConnectRetryCount = 0, ApplicationIntent = ApplicationIntent.ReadWrite
+        };
+        connection = new(config.ConnectionString);
+        connection.Open();
+        using SqlCommand query = Query(Database.Script("Recover"));
+        query.Parameters.AddWithValue("@resource", "TradeFlow:writer:" + symbol);
+        using SqlDataReader rows = query.ExecuteReader();
+        rows.Read();
+        long last = rows.GetInt64(0);
+        long checkpoint = rows.GetInt64(1);
+        TradeEngine engine = new();
+        Snapshot state = Snapshot.Empty;
+        if (checkpoint > 0)
+        {
+            if (rows.GetInt32(2) != 1) throw new InvalidDataException("Unknown snapshot format");
+            state = JsonSerializer.Deserialize<Snapshot>(rows.GetString(3))!;
+            if (state.Seq != checkpoint || state.Orders.Any(pair => pair.Value.Order.Source.Symbol != symbol ||
+                pair.Key != pair.Value.Order.Source.OrderId || pair.Value.AcceptedSeq > checkpoint))
+                throw new InvalidDataException("Invalid checkpoint");
+            engine.Restore(symbol, checkpoint, state.Orders.Values.OrderBy(e => e.AcceptedSeq).Select(e => e.Order));
+        }
+        rows.NextResult();
+        while (rows.Read())
+        {
+            long seq = rows.GetInt64(0);
+            Command input = JsonSerializer.Deserialize<Command>(rows.GetString(1))!;
+            if (input.Symbol != symbol || input.OwnerId != rows.GetString(3) || input.RequestId != rows.GetString(4)
+                || seq != state.Seq + 1) throw new InvalidDataException($"Journal mismatch at {seq}");
+            Receipt receipt = engine.ExecuteNew(input).Receipt;
+            Execution[] executions = JsonSerializer.Deserialize<Execution[]>(rows.GetString(5))!;
+            if (receipt.CommandSeq != seq || JsonSerializer.Serialize(receipt) != rows.GetString(2)
+                || !receipt.Executions.SequenceEqual(executions))
+                throw new InvalidDataException($"Replay mismatch at {seq}");
+            state = state.Advance(receipt, engine);
+        }
+        if (state.Seq != last) throw new InvalidDataException("Incomplete recovery");
+        engine.VerifyInvariants();
+        return (engine, state);
+    }
+
+    public Decision? Lookup(Command command)
+    {
+        using SqlCommand query = Query("""
+            SELECT InputJson,ReceiptJson,TraceId FROM dbo.Commands
+            WHERE Symbol=@symbol AND OwnerId=@owner AND RequestId=@key
+            """);
+        Identity(query, command);
+        using SqlDataReader row = query.ExecuteReader();
+        if (!row.Read()) return null;
+        Receipt receipt = JsonSerializer.Deserialize<Command>(row.GetString(0)) == command
+            ? JsonSerializer.Deserialize<Receipt>(row.GetString(1))!
+            : new(ResultCode.IdempotencyConflict, null, null, [], []);
+        return new(receipt, row.GetString(2));
+    }
+
+    public void Append(Command input, Receipt receipt, Snapshot state, string trace)
+    {
+        IEnumerable<string> changed = receipt.Executions.Select(e => e.MakerOrderId);
+        if (receipt.Order != null) changed = changed.Append(input.OrderId);
+        var changes = changed.Select(id =>
+        {
+            Entry entry = state.Orders[id];
+            OrderSnapshot o = entry.Order;
+            return new { o.Source, o.Status, o.FilledQty, o.LeavesQty, o.CancelledQty,
+                o.ExpiredQty, o.Notional, entry.AcceptedSeq, entry.Reason };
+        });
+        var frame = new
+        {
+            symbol, seq = state.Seq, bids = state.Levels(Side.Buy, 10), asks = state.Levels(Side.Sell, 10),
+            trades = receipt.Executions.Select(Fill.From)
+        };
+        using SqlCommand query = Query(AppendSql);
+        Identity(query, input);
+        query.Parameters.AddWithValue("@seq", state.Seq);
+        query.Parameters.AddWithValue("@trace", trace);
+        void Json(string key, string? value) =>
+            query.Parameters.Add(key, SqlDbType.NVarChar, -1).Value = (object?)value ?? DBNull.Value;
+        Json("@input", JsonSerializer.Serialize(input));
+        Json("@receipt", JsonSerializer.Serialize(receipt));
+        Json("@changes", JsonSerializer.Serialize(changes));
+        Json("@frame", JsonSerializer.Serialize(frame, JsonSerializerOptions.Web));
+        Json("@snapshot", state.Seq % interval == 0 ? JsonSerializer.Serialize(state) : null);
+
+        using SqlTransaction tx = connection.BeginTransaction();
+        query.Transaction = tx;
+        query.ExecuteNonQuery();
+        inject?.Invoke(FaultPoint.BeforeCommit);
+        tx.Commit();
+        inject?.Invoke(FaultPoint.AfterCommit);
+    }
+
+    public void Dispose() => connection?.Dispose();
+}

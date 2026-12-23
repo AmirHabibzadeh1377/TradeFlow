@@ -122,6 +122,17 @@ internal sealed class OrderBook
 
     internal OrderSnapshot? Find(string id) => history.GetValueOrDefault(id);
 
+    internal void Restore(long seq, IEnumerable<OrderSnapshot> byPriority)
+    {
+        sequence = seq;
+        foreach (OrderSnapshot order in byPriority)
+        {
+            history.Add(order.Source.OrderId, order);
+            if (order.LeavesQty > 0) Rest(order);
+        }
+        Verify();
+    }
+
     internal void Verify()
     {
         if (asks.Count > 0 && bids.Count > 0 && bids.First().Key >= asks.First().Key)

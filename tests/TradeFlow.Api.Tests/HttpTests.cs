@@ -14,10 +14,11 @@ public sealed class HttpTests : IAsyncLifetime
     private WebApplication app = null!;
     private HttpClient client = null!;
     private bool pause;
+    private readonly TestDatabase database = new();
 
     public async Task InitializeAsync()
     {
-        app = ApiHost.Create(["--Port=0", "--Logging:LogLevel:Default=Warning"], () =>
+        app = ApiHost.Create(["--ConnectionStrings:TradeFlow=" + database.Settings, "--Port=0", "--Logging:LogLevel:Default=Warning"], () =>
         {
             entered.TrySetResult();
             return pause ? release.Task : Task.CompletedTask;
@@ -35,6 +36,7 @@ public sealed class HttpTests : IAsyncLifetime
         release.TrySetResult();
         client.Dispose();
         await app.DisposeAsync();
+        database.Dispose();
     }
 
     private const string Ask = """{"orderId":"S","side":"Sell","kind":"Limit","tif":"GTC","quantity":5,"priceTicks":100}""";
@@ -169,6 +171,28 @@ public sealed class HttpTests : IAsyncLifetime
         Assert.Equal(new[] { "DEMO:4:3", "DEMO:4:2", "DEMO:4:1" },
             Read(await Send("DEMO/trades")).EnumerateArray().Select(t => t.GetProperty("tradeId").GetString()));
         Assert.Equal(3, Read(await Send("DEMO/book")).GetProperty("asks")[0].GetProperty("quantity").GetInt64());
+    }
+
+    [Fact]
+    public async Task RestartReturnsOriginalHttpReceiptsWithoutPublishingAgain()
+    {
+        string ask = await Send("DEMO/orders", 200, "a", "s", Ask);
+        string fill = await Send("DEMO/orders", 200, "b", "b", Buy);
+        string rejection = await Send("DEMO/orders/S/cancel", 404, "b", "no");
+        string cancel = await Send("DEMO/orders/S/cancel", 200, "a", "c");
+        string book = await Send("DEMO/book");
+        string trades = await Send("DEMO/trades");
+        client.Dispose();
+        await app.DisposeAsync();
+        await InitializeAsync();
+        Assert.Equal(ask, await Send("DEMO/orders", 200, "a", "s", Ask));
+        Assert.Equal(fill, await Send("DEMO/orders", 200, "b", "b", Buy));
+        Assert.Equal(rejection, await Send("DEMO/orders/S/cancel", 404, "b", "no"));
+        Assert.Equal(cancel, await Send("DEMO/orders/S/cancel", 200, "a", "c"));
+        Assert.Equal(book, await Send("DEMO/book"));
+        Assert.Equal(trades, await Send("DEMO/trades"));
+        Assert.Equal(4, database.Count("Outbox"));
+        Assert.Equal(1, database.Count("Executions"));
     }
 
 }
