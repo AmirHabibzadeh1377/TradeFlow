@@ -41,6 +41,7 @@ for(let i=1;i<=warmup;i++){
   const result = await post(-i);
   if(result.error) throw Error('Warmup failed: '+result.error);
 }
+const warmed = await ops();
 const samples = [], queue = [];
 let done=false, next=0;
 const start = performance.now();
@@ -75,7 +76,7 @@ const summary = {count,clients,warmup,elapsedMs,p50Ms:percentile(.5),p95Ms:perce
   converged:final.seq===final.projected && !final.unsent};
 const report = {commit,run,utc:new Date().toISOString(),host:platform()+' '+release(),cpu:cpus()[0].model,
   client:process.version,runtime:final.runtime,profile:'ALT Buy 1 Market IOC, empty book, unique keys, no retries',
-  summary,initial,atCompletion,settledMs,final,queue,samples};
+  summary,initial,warmed,atCompletion,settledMs,final,queue,samples};
 mkdirSync('.artifacts',{recursive:true});
 writeFileSync(output,JSON.stringify(report,null,2)+'\n');
 console.log(summary);

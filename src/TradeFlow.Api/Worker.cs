@@ -23,6 +23,7 @@ public sealed class Market : IAsyncDisposable
     private volatile Snapshot current = Snapshot.Empty;
     private TradeEngine engine = null!;
     private volatile bool available;
+    internal object Timings => journal.Timings;
     public Snapshot Current => current;
     internal Exception? Failure { get; private set; }
     public bool Available => available;
@@ -98,6 +99,7 @@ public sealed class Market : IAsyncDisposable
         MarketFrame frame = new(symbol, next.Seq, Top(Side.Buy), Top(Side.Sell),
             receipt.Executions.Select(Fill.From).ToArray());
         PrepareBytes.Record(GC.GetAllocatedBytesForCurrentThread() - bytes);
+        journal.RecordPrepare(Stopwatch.GetElapsedTime(start));
         PrepareTime.Record(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
         journal.Append(command, receipt, next, frame, trace);
         current = next;

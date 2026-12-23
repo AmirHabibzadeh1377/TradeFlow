@@ -105,7 +105,7 @@ internal static class Endpoints
         long projected = (await store.Read(symbol, ctx.RequestAborted)).Frame.Seq;
         ctx.Response.Headers.CacheControl = "no-store";
         return Results.Ok(new { symbol, seq, waiting, market.PeakWaiting, market.LastServiceMs,
-            unsent, projected, runtime = System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription });
+            unsent, projected, market.Timings, runtime = System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription });
     }
 
     internal static IResult PublicSnapshot(HttpContext ctx, string symbol)

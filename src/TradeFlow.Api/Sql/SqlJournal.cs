@@ -1,4 +1,5 @@
 using System.Data;
+using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.Data.SqlClient;
 using TradeFlow.Core;
@@ -10,6 +11,16 @@ internal enum FaultPoint { BeforeCommit, AfterCommit }
 internal sealed class SqlJournal(string settings, string symbol, int interval,
     Action<FaultPoint>? inject = null) : IDisposable
 {
+    private long lookup, prepare, encode, begin, execute, commit, commits;
+    private static double Ms(ref long counter) => TimeSpan.FromTicks(Interlocked.Read(ref counter)).TotalMilliseconds;
+    internal object Timings => new
+    {
+        lookupMs = Ms(ref lookup), prepareMs = Ms(ref prepare), encodeMs = Ms(ref encode),
+        beginMs = Ms(ref begin), executeMs = Ms(ref execute), commitMs = Ms(ref commit),
+        commits = Interlocked.Read(ref commits)
+    };
+    internal void RecordPrepare(TimeSpan duration) => Interlocked.Add(ref prepare, duration.Ticks);
+
     private static readonly string AppendSql = Database.Script("Append");
     private SqlConnection connection = null!;
 
@@ -76,6 +87,13 @@ internal sealed class SqlJournal(string settings, string symbol, int interval,
 
     public Decision? Lookup(Command command)
     {
+        long start = Stopwatch.GetTimestamp();
+        try { return LookupCore(command); }
+        finally { Interlocked.Add(ref lookup, Stopwatch.GetElapsedTime(start).Ticks); }
+    }
+
+    private Decision? LookupCore(Command command)
+    {
         using SqlCommand query = Query("""
             SELECT InputJson,ReceiptJson,TraceId FROM dbo.Commands
             WHERE Symbol=@symbol AND OwnerId=@owner AND RequestId=@key
@@ -91,6 +109,7 @@ internal sealed class SqlJournal(string settings, string symbol, int interval,
 
     public void Append(Command input, Receipt receipt, Snapshot state, MarketFrame frame, string trace)
     {
+        long start = Stopwatch.GetTimestamp();
         IEnumerable<string> changed = receipt.Executions.Select(e => e.MakerOrderId);
         if (receipt.Order != null) changed = changed.Append(input.OrderId);
         var changes = changed.Select(id =>
@@ -115,11 +134,19 @@ internal sealed class SqlJournal(string settings, string symbol, int interval,
         Json("@frame", JsonSerializer.Serialize(frame, JsonSerializerOptions.Web));
         Json("@snapshot", state.Seq % interval == 0 ? JsonSerializer.Serialize(state) : null);
 
+        Interlocked.Add(ref encode, Stopwatch.GetElapsedTime(start).Ticks);
+        start = Stopwatch.GetTimestamp();
         using SqlTransaction tx = connection.BeginTransaction();
+        Interlocked.Add(ref begin, Stopwatch.GetElapsedTime(start).Ticks);
+        start = Stopwatch.GetTimestamp();
         query.Transaction = tx;
         query.ExecuteNonQuery();
+        Interlocked.Add(ref execute, Stopwatch.GetElapsedTime(start).Ticks);
         inject?.Invoke(FaultPoint.BeforeCommit);
+        start = Stopwatch.GetTimestamp();
         tx.Commit();
+        Interlocked.Add(ref commit, Stopwatch.GetElapsedTime(start).Ticks);
+        Interlocked.Increment(ref commits);
         inject?.Invoke(FaultPoint.AfterCommit);
     }
 
