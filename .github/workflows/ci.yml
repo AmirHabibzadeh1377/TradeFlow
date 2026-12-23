@@ -49,7 +49,12 @@ jobs:
       - name: Browser acceptance
         working-directory: web
         run: |
-          npx playwright install --with-deps chromium
+          if command -v google-chrome >/dev/null; then
+            google-chrome --version
+            export TF_BROWSER=chrome
+          else
+            npx playwright install --with-deps chromium
+          fi
           npm test
       - name: Exercise container and record HTTP sample
         run: node tools/load.mjs 15080 100 4
