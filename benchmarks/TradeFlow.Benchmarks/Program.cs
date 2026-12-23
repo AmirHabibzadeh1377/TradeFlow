@@ -5,6 +5,8 @@ using TradeFlow.Core;
 BenchmarkSwitcher.FromAssembly(typeof(EngineBenchmarks).Assembly).Run(args);
 
 [MemoryDiagnoser]
+[GcConcurrent(false)]
+[GcServer(false)]
 [JsonExporterAttribute.Full]
 [SimpleJob(launchCount: 1, warmupCount: 6, iterationCount: 30, invocationCount: 1)]
 public class EngineBenchmarks
