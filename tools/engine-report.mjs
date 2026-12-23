@@ -10,12 +10,12 @@ const results = raw.Benchmarks.map(b=>{
   if (!(meanNs>0) || b.Memory?.BytesAllocatedPerOperation == null || !(b.Method in expected))
     throw Error('Incomplete benchmark: '+b.Method);
   return {method:b.Method, restingOrders:expected[b.Method], meanNs, commandsPerSecond:1e9/meanNs,
-    allocatedBytes:b.Memory.BytesAllocatedPerOperation, rawMeasurements:b.Measurements};
+    allocatedBytes:b.Memory.BytesAllocatedPerOperation, stdDevNs:b.Statistics.StandardDeviation};
 });
 if(new Set(results.map(r=>r.method)).size!==4) throw Error('Missing benchmark cases');
 const meta = raw.HostEnvironmentInfo;
 const report = {commit:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),
   utc:new Date().toISOString(),cpu:cpus()[0].model,runtime:meta.RuntimeVersion,
-  sdk:meta.DotNetSdkVersion,benchmarkDotNet:meta.BenchmarkDotNetCaption,results};
+  sdk:meta.DotNetCliVersion,benchmarkDotNet:meta.BenchmarkDotNetVersion,results};
 writeFileSync(output,JSON.stringify(report,null,2)+'\n');
-console.table(results.map(({rawMeasurements,...values})=>values));
+console.table(results);

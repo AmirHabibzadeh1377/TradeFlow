@@ -1,0 +1,72 @@
+name: TradeFlow CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NG_CLI_ANALYTICS: 'false'
+      TF_E2E_DOCKER: '1'
+      TF_PORT: '15080'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Configure disposable SQL Server
+        run: |
+          sa="Tf9!$(openssl rand -hex 20)"
+          app="Tf9!$(openssl rand -hex 20)"
+          echo "::add-mask::$sa"
+          echo "::add-mask::$app"
+          echo "TF_SQL_PASSWORD=$sa" >> "$GITHUB_ENV"
+          echo "TF_APP_PASSWORD=$app" >> "$GITHUB_ENV"
+          echo "TRADEFLOW_TEST_SERVER=Server=127.0.0.1,14339;User ID=sa;Password=$sa;Encrypt=True;TrustServerCertificate=True" >> "$GITHUB_ENV"
+      - name: Build dashboard and solution
+        run: |
+          npm --prefix web ci --no-fund --no-audit
+          npm --prefix web run build
+          dotnet restore
+          dotnet build -c Release --no-restore
+          dotnet publish src/TradeFlow.Api -c Release --no-restore -p:UseAppHost=false -o .artifacts/api
+      - name: Start stack and check dashboard
+        shell: pwsh
+        run: ./tools/stack.ps1 -SkipBuild
+      - name: Test engine, SQL, broker, cache and feeds
+        run: |
+          dotnet test -c Release --no-build --logger trx --results-directory .artifacts/trx
+          node --test client/market-feed.test.mjs
+      - name: Browser acceptance
+        working-directory: web
+        run: |
+          npx playwright install --with-deps chromium
+          npm test
+      - name: Exercise container and record HTTP sample
+        run: node tools/load.mjs 15080 100 4
+      - name: Measure engine
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          dotnet run -c Release --no-build --project benchmarks/TradeFlow.Benchmarks -- --filter '*'
+          node tools/engine-report.mjs BenchmarkDotNet.Artifacts/results/EngineBenchmarks-report-full.json .artifacts/engine.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tradeflow-results
+          path: |
+            .artifacts/trx/
+            .artifacts/*.json
+            web/test-results/**/*.png
+            BenchmarkDotNet.Artifacts/results/
+      - name: Stop disposable stack
+        if: always()
+        run: docker compose -f compose.yaml -f compose.stack.yaml down -v

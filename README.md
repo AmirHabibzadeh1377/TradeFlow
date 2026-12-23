@@ -1,14 +1,82 @@
 # TradeFlow
 
-TradeFlow is a .NET 10 simulated continuous market with a single-writer matching
-engine, SQL Server persistence, live SignalR feeds and a Persian Angular dashboard.
-See the [Persian design](docs/TradeFlow-Analysis-FA.md) and [acceptance cases](docs/fixtures/matching.json).
+A Persian, real-time trading simulator built with Angular and .NET 10.
+Run two browser tabs to see price-time priority, partial fills and cancellations.
+All instruments and identities are synthetic. No broker account or money is involved.
+
+[Performance data](docs/performance/README.md) · [Desktop](docs/screenshots/dashboard.png) · [Mobile](docs/screenshots/mobile.png) · [Persian design](docs/TradeFlow-Analysis-FA.md) · [CI](.github/workflows/ci.yml)
 
 ![TradeFlow dashboard with live quotes and open orders](docs/screenshots/dashboard.png)
 
-[Mobile layout and fill details](docs/screenshots/mobile.png)
+## Quick start
 
-## Run
+Use a clean checkout on an x64 machine with Git, PowerShell 7.2+, Node 24 with
+npm, .NET 10 SDK and Docker Compose v2+ running Linux containers. The stack
+uses SQL Server 2022 Developer for development and testing. Running it sets
+ACCEPT_EULA=Y for that container. Review the [SQL Server license](https://go.microsoft.com/fwlink/?linkid=857698) first.
+
+From the repository root:
+
+```powershell
+pwsh -File tools/stack.ps1
+```
+
+Open [the dashboard](http://127.0.0.1:5080/) and follow the
+[two-window demo](#two-window-demo). The script builds the Angular assets and
+.NET Release publish output on the host. Docker builds the runtime image from
+that output and starts the API with the UI, SQL Server, RabbitMQ and Redis.
+For a machine with npm installed as a JS file, pass `-NpmCli` with its absolute path.
+Run `pwsh -File tools/stack.ps1 -Stop` to stop without removing data.
+
+Only loopback ports are published: 5080 (app), 14339 (SQL), 5679 (AMQP) and
+6398 (Redis). Override with TF_PORT, TF_SQL_PORT, TF_AMQP_PORT and TF_REDIS_PORT.
+The script generates two local passwords in the ignored .tradeflow.local file.
+Keep it private and retain it with the SQL volume. Alternatively supply both
+TF_SQL_PASSWORD and TF_APP_PASSWORD before first startup. The API uses a
+dedicated database login for migrations and data access. This setup is for
+local use with disposable credentials. Never expose demo accounts on a public host.
+
+## How it works
+
+```mermaid
+flowchart LR
+  UI[Angular] -->|HTTP| API[ASP.NET Core]
+  API --> Q[Bounded per-symbol channel]
+  Q --> E[Single writer and matching engine]
+  E --> SQL[(SQL Server journal and outbox)]
+  SQL --> R[RabbitMQ]
+  R --> V[Inbox and read model]
+  V --> Cache[(Redis depth)]
+  V --> H[SignalR]
+  H --> UI
+```
+
+* Price then arrival sequence determines priority. Fills use the resting price.
+  An incoming order stops at a self-cross. The same request key returns the original receipt.
+* SQL commits command results and public frames together. After a fault the writer
+  reconstructs committed state before admitting more work.
+* The relay publishes in order. Inbox deduplication and gap recovery make retries
+  safe. Redis is optional for correctness.
+* GET /health checks symbol readiness. GET /api/v1/symbols/DEMO/ops with
+  `Authorization: Bearer demo-operator` exposes queue depth, service time and
+  publication lag. This identity cannot submit orders.
+* The default deployment is one application instance with bounded per-symbol
+  command history, no multi-process SignalR backplane and no archival job.
+  Database files, retained outbox rows and snapshots grow with use.
+
+## Verification
+
+GitHub Actions builds the frontend and backend on push and pull request. It starts
+an isolated SQL Server, broker and cache, runs .NET, feed and Playwright tests,
+then checks the container with a short HTTP workload. Manual runs also measure
+the engine. See the run artifacts for test results, screenshots and measurements.
+The [performance guide](docs/performance/README.md) includes the raw sample,
+hardware, inputs and limitations.
+
+## Native development and tests
+
+The following is an alternative to the full stack. First stop the containerized
+app to free port 5080. The native API uses a separate LocalDB database.
 
 Install the .NET 10 SDK and SQL Server LocalDB (tested with SQL Server 2025).
 The full suite also uses Docker Compose for RabbitMQ and Redis, Node 24 and npm.

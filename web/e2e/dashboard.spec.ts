@@ -7,7 +7,14 @@ import path from 'node:path';
 const api = path.resolve('../src/TradeFlow.Api');
 const db = 'TradeFlowTest_' + randomUUID().replaceAll('-','');
 const server = '(localdb)\\MSSQLLocalDB';
-const sql = (query:string) => execFileSync('sqlcmd',['-S',server,'-E','-b','-Q',query],{windowsHide:true});
+const docker = process.env.TF_E2E_DOCKER === '1';
+const base = docker ? process.env.TRADEFLOW_TEST_SERVER : 'Server='+server+';Integrated Security=true;Encrypt=false';
+if (!base) throw Error('TRADEFLOW_TEST_SERVER is required for Docker tests');
+const sql = (query:string) => docker
+  ? execFileSync('docker',['compose','-f','compose.yaml','-f','compose.stack.yaml','exec','-T','sql','sh','-c',
+      'export SQLCMDPASSWORD="$MSSQL_SA_PASSWORD"; exec /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -b'],
+      {input:query+'\nGO\n',cwd:path.resolve('..'),windowsHide:true})
+  : execFileSync('sqlcmd',['-S',server,'-E','-b','-Q',query],{windowsHide:true});
 let proc:ChildProcess;
 let url = '';
 let created = false;
@@ -15,8 +22,8 @@ let created = false;
 async function start(){
   const port = url ? new URL(url).port : '0';
   proc = spawn('dotnet',['bin/Release/net10.0/TradeFlow.Api.dll','--Port='+port,
-    '--Live:Prefix='+db,'--ConnectionStrings:TradeFlow=Server='+server+';Database='+db+';Integrated Security=true;Encrypt=false'],
-    {cwd:api,windowsHide:true});
+    '--Live:Prefix='+db],
+    {cwd:api,windowsHide:true,env:{...process.env,ConnectionStrings__TradeFlow:base+';Database='+db}});
   await new Promise<void>((resolve,reject)=>{
     const timer=setTimeout(()=>reject(Error('API startup timeout')),20000);
     proc.stderr?.on('data',data=>console.error(data.toString()));
