@@ -9,17 +9,19 @@ BenchmarkSwitcher.FromAssembly(typeof(EngineBenchmarks).Assembly).Run(args);
 [SimpleJob(launchCount: 1, warmupCount: 6, iterationCount: 30, invocationCount: 1)]
 public class EngineBenchmarks
 {
-    private const int SmallBatch = 196_608;
-    private const int SweepBatch = 3_072;
-    private const int Books = 40, Depth = 10_000, Cancels = 8_000;
+    private const int SmallBatch = 98_304;
+    private const int SweepBatch = 2_048;
+    private const int Books = 20, Depth = 10_000, Cancels = 8_000;
     private TradeEngine[] engines = [];
     private Command[] commands = [];
+    private int initialDepth;
 
     private static PlaceOrder Buy(long quantity) =>
         new("DEMO", "buyer", "buy", "B", Side.Buy, OrderKind.Limit, TimeInForce.GTC, quantity, 200);
 
     private void Prepare(int batch, int count, bool distinctPrices, params Command[] inputs)
     {
+        initialDepth = count;
         commands = inputs;
         var makers = new Command[count];
         for (int i = 0; i < count; i++)
@@ -72,11 +74,14 @@ public class EngineBenchmarks
     {
         foreach (var engine in engines)
         {
-            var order = engine.FindOrder("DEMO", commands[^1].OrderId);
-            if (order == null || !engine.HasRequest(commands[^1]) ||
-                (commands[^1] is CancelOrder ? order.CancelledQty != 1 :
-                    commands[0] is PlaceOrder p && order.FilledQty != (engine.FindOrder("DEMO", "S0") == null ? 0 : p.Quantity)))
-                throw new InvalidOperationException("Unexpected benchmark outcome");
+            foreach (Command input in commands)
+            {
+                var order = engine.FindOrder("DEMO", input.OrderId);
+                if (order == null || !engine.HasRequest(input) ||
+                    (input is CancelOrder ? order.CancelledQty != 1 :
+                        order.FilledQty != initialDepth || order.LeavesQty != (initialDepth == 0 ? 1 : 0)))
+                    throw new InvalidOperationException("Unexpected benchmark outcome");
+            }
         }
         engines = [];
     }
