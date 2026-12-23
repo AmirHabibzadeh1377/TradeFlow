@@ -1,5 +1,7 @@
 # M6 measurements
 
+[Matched API stress and 10-minute soak](matched/README.md) covers real one-lot fills, SQL profiles and restart verification.
+
 ## Matching engine
 
 [Measured source 3f1ee93](https://github.com/AmirHabibzadeh1377/TradeFlow/commit/3f1ee937f1eaff2fda870737ee7542bc34eb5d56) · [Full BenchmarkDotNet data](BenchmarkDotNet.json) · [Derived results](engine.json) · [Console summary and outlier hints](summary.txt)

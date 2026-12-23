@@ -11,8 +11,8 @@ IF EXISTS (
 
 IF EXISTS (
     SELECT 1 FROM dbo.Orders o
-    OUTER APPLY (SELECT SUM(e.Quantity) qty FROM dbo.Executions e
-        WHERE e.Symbol=o.Symbol AND e.MakerOrderId=o.OrderId) m
+    LEFT JOIN (SELECT Symbol,MakerOrderId,SUM(Quantity) qty FROM dbo.Executions
+        GROUP BY Symbol,MakerOrderId) m ON m.Symbol=o.Symbol AND m.MakerOrderId=o.OrderId
     WHERE o.FilledQty<>o.OriginalQty OR o.Notional<>100*o.FilledQty
        OR (o.OwnerId='b' AND ISNULL(m.qty,0)<>o.FilledQty)
        OR (o.OwnerId='a' AND NOT EXISTS (SELECT 1 FROM dbo.Executions e
@@ -24,5 +24,5 @@ SELECT s.Symbol,s.LastCommandSeq AS commands,v.Seq AS projected,
     (SELECT COUNT(*) FROM dbo.Executions WHERE Symbol=s.Symbol) AS fills,
     (SELECT COUNT(*) FROM dbo.Inbox WHERE Symbol=s.Symbol AND Notified=1) AS notified,
     (SELECT COUNT(*) FROM dbo.Outbox WHERE Symbol=s.Symbol AND Sent=0) AS pending,
-    (SELECT MAX(Seq) FROM dbo.Snapshots WHERE Symbol=s.Symbol) AS checkpoint
+    (SELECT MAX(Seq) FROM dbo.Snapshots WHERE Symbol=s.Symbol) AS lastCheckpoint
 FROM dbo.Symbols s JOIN dbo.MarketViews v ON v.Symbol=s.Symbol;

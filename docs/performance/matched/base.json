@@ -1,0 +1,1227 @@
+{
+  "symbol": "ALT",
+  "utc": "2026-12-23T13:37:04.629Z",
+  "stages": [
+    {
+      "id": "228313c3-04ea-4ffe-91b9-d6b953c6f337",
+      "summary": {
+        "rate": 10,
+        "seconds": 3,
+        "count": 30,
+        "achieved": 10,
+        "p50": 34.5,
+        "p95": 59.58,
+        "p99": 104.75,
+        "max": 104.75,
+        "limited": 0,
+        "peak": 1,
+        "waiting": 0,
+        "lag": 2
+      },
+      "minutes": [
+        {
+          "p50": 34.5,
+          "p95": 59.58,
+          "p99": 104.75,
+          "max": 104.75
+        }
+      ],
+      "before": {
+        "symbol": "ALT",
+        "seq": 1,
+        "waiting": 0,
+        "peakWaiting": 1,
+        "lastServiceMs": 198.2423,
+        "unsent": 1,
+        "projected": 0,
+        "timings": {
+          "lookupMs": 0,
+          "prepareMs": 21.5128,
+          "encodeMs": 119.9856,
+          "beginMs": 1.2169,
+          "executeMs": 47.6458,
+          "commitMs": 5.3449,
+          "commits": 1
+        },
+        "runtime": ".NET 10.0.16"
+      },
+      "after": {
+        "symbol": "ALT",
+        "seq": 31,
+        "waiting": 0,
+        "peakWaiting": 1,
+        "lastServiceMs": 20.7206,
+        "unsent": 0,
+        "projected": 31,
+        "timings": {
+          "lookupMs": 0,
+          "prepareMs": 47.8877,
+          "encodeMs": 132.8627,
+          "beginMs": 54.0438,
+          "executeMs": 224.6451,
+          "commitMs": 249.9379,
+          "commits": 31
+        },
+        "runtime": ".NET 10.0.16"
+      },
+      "queue": [
+        {
+          "ms": 19,
+          "seq": 1,
+          "waiting": 0,
+          "unsent": 1,
+          "lag": 1
+        },
+        {
+          "ms": 560,
+          "seq": 6,
+          "waiting": 0,
+          "unsent": 2,
+          "lag": 1
+        },
+        {
+          "ms": 1082,
+          "seq": 12,
+          "waiting": 0,
+          "unsent": 1,
+          "lag": 1
+        },
+        {
+          "ms": 1601,
+          "seq": 17,
+          "waiting": 0,
+          "unsent": 1,
+          "lag": 1
+        },
+        {
+          "ms": 2133,
+          "seq": 22,
+          "waiting": 0,
+          "unsent": 1,
+          "lag": 1
+        },
+        {
+          "ms": 2660,
+          "seq": 28,
+          "waiting": 0,
+          "unsent": 2,
+          "lag": 2
+        }
+      ]
+    },
+    {
+      "id": "eb69e2c2-d9e2-4a6d-9196-a08f9c7cd7de",
+      "summary": {
+        "rate": 15,
+        "seconds": 15,
+        "count": 225,
+        "achieved": 15,
+        "p50": 30.25,
+        "p95": 55.81,
+        "p99": 77.45,
+        "max": 138.34,
+        "limited": 0,
+        "peak": 2,
+        "waiting": 1,
+        "lag": 4
+      },
+      "minutes": [
+        {
+          "p50": 30.25,
+          "p95": 55.81,
+          "p99": 77.45,
+          "max": 138.34
+        }
+      ],
+      "before": {
+        "symbol": "ALT",
+        "seq": 32,
+        "waiting": 0,
+        "peakWaiting": 1,
+        "lastServiceMs": 13.7845,
+        "unsent": 1,
+        "projected": 31,
+        "timings": {
+          "lookupMs": 0,
+          "prepareMs": 48.0673,
+          "encodeMs": 133.373,
+          "beginMs": 55.3378,
+          "executeMs": 227.3501,
+          "commitMs": 258.9657,
+          "commits": 32
+        },
+        "runtime": ".NET 10.0.16"
+      },
+      "after": {
+        "symbol": "ALT",
+        "seq": 257,
+        "waiting": 0,
+        "peakWaiting": 1,
+        "lastServiceMs": 19.7488,
+        "unsent": 0,
+        "projected": 257,
+        "timings": {
+          "lookupMs": 0,
+          "prepareMs": 74.028,
+          "encodeMs": 174.2219,
+          "beginMs": 381.1062,
+          "executeMs": 1773.4483,
+          "commitMs": 1979.7809,
+          "commits": 257
+        },
+        "runtime": ".NET 10.0.16"
+      },
+      "queue": [
+        {
+          "ms": 18,
+          "seq": 32,
+          "waiting": 0,
+          "unsent": 1,
+          "lag": 1
+        },
+        {
+          "ms": 546,
+          "seq": 40,
+          "waiting": 0,
+          "unsent": 3,
+          "lag": 3
+        },
+        {
+          "ms": 1060,
+          "seq": 48,
+          "waiting": 0,
+          "unsent": 2,
+          "lag": 2
+        },
+        {
+          "ms": 1596,
+          "seq": 56,
+          "waiting": 0,
+          "unsent": 1,
+          "lag": 1
+        },
+        {
+          "ms": 2111,
+          "seq": 64,
+          "waiting": 0,
+          "unsent": 2,
+          "lag": 2
+        },
+        {
+          "ms": 2629,
+          "seq": 72,
+          "waiting": 0,
+          "unsent": 2,
+          "lag": 2
+        },
+        {
+          "ms": 3152,
+          "seq": 79,
+          "waiting": 0,
+          "unsent": 1,
+          "lag": 1
+        },
+        {
+          "ms": 3667,
+          "seq": 87,
+          "waiting": 0,
+          "unsent": 1,
+          "lag": 1
+        },
+        {
+          "ms": 4181,
+          "seq": 95,
+          "waiting": 0,
+          "unsent": 1,
+          "lag": 1
+        },
+        {
+          "ms": 4694,
+          "seq": 103,
+          "waiting": 0,
+          "unsent": 1,
+          "lag": 1
+        },
+        {
+          "ms": 5214,
+          "seq": 110,
+          "waiting": 1,
+          "unsent": 0,
+          "lag": 0
+        },
+        {
+          "ms": 5740,
+          "seq": 118,
+          "waiting": 0,
+          "unsent": 1,
+          "lag": 1
+        },
+        {
+          "ms": 6260,
+          "seq": 126,
+          "waiting": 0,
+          "unsent": 3,
+          "lag": 3
+        },
+        {
+          "ms": 6779,
+          "seq": 134,
+          "waiting": 0,
+          "unsent": 3,
+          "lag": 3
+        },
+        {
+          "ms": 7298,
+          "seq": 141,
+          "waiting": 0,
+          "unsent": 1,
+          "lag": 0
+        },
+        {
+          "ms": 7824,
+          "seq": 149,
+          "waiting": 0,
+          "unsent": 3,
+          "lag": 2
+        },
+        {
+          "ms": 8347,
+          "seq": 157,
+          "waiting": 1,
+          "unsent": 3,
+          "lag": 3
+        },
+        {
+          "ms": 8867,
+          "seq": 165,
+          "waiting": 0,
+          "unsent": 1,
+          "lag": 1
+        },
+        {
+          "ms": 9383,
+          "seq": 173,
+          "waiting": 0,
+          "unsent": 0,
+          "lag": 0
+        },
+        {
+          "ms": 9895,
+          "seq": 181,
+          "waiting": 0,
+          "unsent": 4,
+          "lag": 4
+        },
+        {
+          "ms": 10412,
+          "seq": 188,
+          "waiting": 0,
+          "unsent": 3,
+          "lag": 3
+        },
+        {
+          "ms": 10935,
+          "seq": 196,
+          "waiting": 0,
+          "unsent": 3,
+          "lag": 3
+        },
+        {
+          "ms": 11456,
+          "seq": 204,
+          "waiting": 0,
+          "unsent": 2,
+          "lag": 2
+        },
+        {
+          "ms": 11977,
+          "seq": 212,
+          "waiting": 0,
+          "unsent": 1,
+          "lag": 1
+        },
+        {
+          "ms": 12508,
+          "seq": 219,
+          "waiting": 0,
+          "unsent": 2,
+          "lag": 1
+        },
+        {
+          "ms": 13037,
+          "seq": 227,
+          "waiting": 0,
+          "unsent": 3,
+          "lag": 2
+        },
+        {
+          "ms": 13551,
+          "seq": 235,
+          "waiting": 0,
+          "unsent": 0,
+          "lag": 0
+        },
+        {
+          "ms": 14068,
+          "seq": 243,
+          "waiting": 0,
+          "unsent": 4,
+          "lag": 4
+        },
+        {
+          "ms": 14638,
+          "seq": 251,
+          "waiting": 0,
+          "unsent": 0,
+          "lag": 0
+        }
+      ]
+    },
+    {
+      "id": "70126fd2-84cf-4af4-9034-391e3396bdcd",
+      "summary": {
+        "rate": 30,
+        "seconds": 15,
+        "count": 450,
+        "achieved": 30,
+        "p50": 32.12,
+        "p95": 70.48,
+        "p99": 99.31,
+        "max": 112.45,
+        "limited": 0,
+        "peak": 4,
+        "waiting": 2,
+        "lag": 9
+      },
+      "minutes": [
+        {
+          "p50": 32.12,
+          "p95": 70.48,
+          "p99": 99.31,
+          "max": 112.45
+        }
+      ],
+      "before": {
+        "symbol": "ALT",
+        "seq": 258,
+        "waiting": 0,
+        "peakWaiting": 1,
+        "lastServiceMs": 14.7379,
+        "unsent": 1,
+        "projected": 257,
+        "timings": {
+          "lookupMs": 0,
+          "prepareMs": 74.1055,
+          "encodeMs": 174.3944,
+          "beginMs": 383.5888,
+          "executeMs": 1777.5848,
+          "commitMs": 1987.6363,
+          "commits": 258
+        },
+        "runtime": ".NET 10.0.16"
+      },
+      "after": {
+        "symbol": "ALT",
+        "seq": 708,
+        "waiting": 0,
+        "peakWaiting": 2,
+        "lastServiceMs": 9.0523,
+        "unsent": 0,
+        "projected": 708,
+        "timings": {
+          "lookupMs": 0,
+          "prepareMs": 113.0291,
+          "encodeMs": 248.338,
+          "beginMs": 1136.401,
+          "executeMs": 5602.0199,
+          "commitMs": 5999.7325,
+          "commits": 708
+        },
+        "runtime": ".NET 10.0.16"
+      },
+      "queue": [
+        {
+          "ms": 15,
+          "seq": 258,
+          "waiting": 0,
+          "unsent": 1,
+          "lag": 1
+        },
+        {
+          "ms": 532,
+          "seq": 273,
+          "waiting": 0,
+          "unsent": 7,
+          "lag": 6
+        },
+        {
+          "ms": 1079,
+          "seq": 288,
+          "waiting": 1,
+          "unsent": 5,
+          "lag": 4
+        },
+        {
+          "ms": 1619,
+          "seq": 303,
+          "waiting": 2,
+          "unsent": 7,
+          "lag": 6
+        },
+        {
+          "ms": 2137,
+          "seq": 321,
+          "waiting": 0,
+          "unsent": 5,
+          "lag": 4
+        },
+        {
+          "ms": 2671,
+          "seq": 336,
+          "waiting": 1,
+          "unsent": 6,
+          "lag": 5
+        },
+        {
+          "ms": 3202,
+          "seq": 353,
+          "waiting": 0,
+          "unsent": 6,
+          "lag": 5
+        },
+        {
+          "ms": 3747,
+          "seq": 368,
+          "waiting": 1,
+          "unsent": 2,
+          "lag": 1
+        },
+        {
+          "ms": 4268,
+          "seq": 386,
+          "waiting": 0,
+          "unsent": 3,
+          "lag": 3
+        },
+        {
+          "ms": 4815,
+          "seq": 400,
+          "waiting": 0,
+          "unsent": 4,
+          "lag": 3
+        },
+        {
+          "ms": 5330,
+          "seq": 417,
+          "waiting": 0,
+          "unsent": 2,
+          "lag": 1
+        },
+        {
+          "ms": 5852,
+          "seq": 433,
+          "waiting": 0,
+          "unsent": 3,
+          "lag": 3
+        },
+        {
+          "ms": 6382,
+          "seq": 448,
+          "waiting": 1,
+          "unsent": 5,
+          "lag": 4
+        },
+        {
+          "ms": 6893,
+          "seq": 465,
+          "waiting": 0,
+          "unsent": 6,
+          "lag": 6
+        },
+        {
+          "ms": 7415,
+          "seq": 480,
+          "waiting": 0,
+          "unsent": 5,
+          "lag": 5
+        },
+        {
+          "ms": 7936,
+          "seq": 495,
+          "waiting": 0,
+          "unsent": 6,
+          "lag": 5
+        },
+        {
+          "ms": 8460,
+          "seq": 511,
+          "waiting": 1,
+          "unsent": 9,
+          "lag": 9
+        },
+        {
+          "ms": 8977,
+          "seq": 527,
+          "waiting": 0,
+          "unsent": 4,
+          "lag": 4
+        },
+        {
+          "ms": 9499,
+          "seq": 542,
+          "waiting": 0,
+          "unsent": 1,
+          "lag": 1
+        },
+        {
+          "ms": 10031,
+          "seq": 558,
+          "waiting": 0,
+          "unsent": 4,
+          "lag": 4
+        },
+        {
+          "ms": 10553,
+          "seq": 573,
+          "waiting": 0,
+          "unsent": 8,
+          "lag": 7
+        },
+        {
+          "ms": 11063,
+          "seq": 590,
+          "waiting": 0,
+          "unsent": 1,
+          "lag": 1
+        },
+        {
+          "ms": 11581,
+          "seq": 605,
+          "waiting": 0,
+          "unsent": 5,
+          "lag": 5
+        },
+        {
+          "ms": 12094,
+          "seq": 621,
+          "waiting": 0,
+          "unsent": 7,
+          "lag": 7
+        },
+        {
+          "ms": 12617,
+          "seq": 636,
+          "waiting": 0,
+          "unsent": 6,
+          "lag": 6
+        },
+        {
+          "ms": 13141,
+          "seq": 652,
+          "waiting": 0,
+          "unsent": 6,
+          "lag": 6
+        },
+        {
+          "ms": 13662,
+          "seq": 668,
+          "waiting": 0,
+          "unsent": 3,
+          "lag": 3
+        },
+        {
+          "ms": 14171,
+          "seq": 683,
+          "waiting": 0,
+          "unsent": 1,
+          "lag": 1
+        },
+        {
+          "ms": 14717,
+          "seq": 698,
+          "waiting": 0,
+          "unsent": 3,
+          "lag": 1
+        }
+      ]
+    },
+    {
+      "id": "21a3a116-a376-415d-8a33-1fae8f0297d0",
+      "summary": {
+        "rate": 50,
+        "seconds": 15,
+        "count": 750,
+        "achieved": 47.86,
+        "p50": 1679.93,
+        "p95": 2948.16,
+        "p99": 3060.08,
+        "max": 3080.67,
+        "limited": 147,
+        "peak": 128,
+        "waiting": 127,
+        "lag": 229
+      },
+      "minutes": [
+        {
+          "p50": 1679.93,
+          "p95": 2948.16,
+          "p99": 3060.08,
+          "max": 3080.67
+        }
+      ],
+      "before": {
+        "symbol": "ALT",
+        "seq": 709,
+        "waiting": 0,
+        "peakWaiting": 2,
+        "lastServiceMs": 7.5484,
+        "unsent": 1,
+        "projected": 708,
+        "timings": {
+          "lookupMs": 0,
+          "prepareMs": 113.1167,
+          "encodeMs": 248.4626,
+          "beginMs": 1137.49,
+          "executeMs": 5603.5655,
+          "commitMs": 6004.4244,
+          "commits": 709
+        },
+        "runtime": ".NET 10.0.16"
+      },
+      "after": {
+        "symbol": "ALT",
+        "seq": 1459,
+        "waiting": 0,
+        "peakWaiting": 127,
+        "lastServiceMs": 19.5201,
+        "unsent": 0,
+        "projected": 1459,
+        "timings": {
+          "lookupMs": 5.2838,
+          "prepareMs": 168.9667,
+          "encodeMs": 407.8868,
+          "beginMs": 2237.7126,
+          "executeMs": 8604.1607,
+          "commitMs": 16728.7061,
+          "commits": 1459
+        },
+        "runtime": ".NET 10.0.16"
+      },
+      "queue": [
+        {
+          "ms": 8,
+          "seq": 709,
+          "waiting": 0,
+          "unsent": 1,
+          "lag": 1
+        },
+        {
+          "ms": 563,
+          "seq": 734,
+          "waiting": 0,
+          "unsent": 10,
+          "lag": 6
+        },
+        {
+          "ms": 1084,
+          "seq": 762,
+          "waiting": 0,
+          "unsent": 5,
+          "lag": 5
+        },
+        {
+          "ms": 1634,
+          "seq": 785,
+          "waiting": 3,
+          "unsent": 7,
+          "lag": 5
+        },
+        {
+          "ms": 2192,
+          "seq": 803,
+          "waiting": 12,
+          "unsent": 9,
+          "lag": 8
+        },
+        {
+          "ms": 2715,
+          "seq": 817,
+          "waiting": 26,
+          "unsent": 12,
+          "lag": 11
+        },
+        {
+          "ms": 3242,
+          "seq": 832,
+          "waiting": 37,
+          "unsent": 16,
+          "lag": 15
+        },
+        {
+          "ms": 3815,
+          "seq": 845,
+          "waiting": 50,
+          "unsent": 20,
+          "lag": 19
+        },
+        {
+          "ms": 4334,
+          "seq": 865,
+          "waiting": 59,
+          "unsent": 26,
+          "lag": 25
+        },
+        {
+          "ms": 4859,
+          "seq": 888,
+          "waiting": 62,
+          "unsent": 32,
+          "lag": 31
+        },
+        {
+          "ms": 5408,
+          "seq": 907,
+          "waiting": 69,
+          "unsent": 35,
+          "lag": 34
+        },
+        {
+          "ms": 5942,
+          "seq": 923,
+          "waiting": 80,
+          "unsent": 37,
+          "lag": 36
+        },
+        {
+          "ms": 6486,
+          "seq": 938,
+          "waiting": 92,
+          "unsent": 39,
+          "lag": 38
+        },
+        {
+          "ms": 7026,
+          "seq": 955,
+          "waiting": 102,
+          "unsent": 41,
+          "lag": 39
+        },
+        {
+          "ms": 7594,
+          "seq": 972,
+          "waiting": 113,
+          "unsent": 40,
+          "lag": 39
+        },
+        {
+          "ms": 8129,
+          "seq": 986,
+          "waiting": 126,
+          "unsent": 41,
+          "lag": 41
+        },
+        {
+          "ms": 8677,
+          "seq": 1001,
+          "waiting": 127,
+          "unsent": 44,
+          "lag": 42
+        },
+        {
+          "ms": 9214,
+          "seq": 1025,
+          "waiting": 126,
+          "unsent": 46,
+          "lag": 45
+        },
+        {
+          "ms": 9737,
+          "seq": 1043,
+          "waiting": 127,
+          "unsent": 48,
+          "lag": 47
+        },
+        {
+          "ms": 10251,
+          "seq": 1075,
+          "waiting": 126,
+          "unsent": 62,
+          "lag": 61
+        },
+        {
+          "ms": 10798,
+          "seq": 1113,
+          "waiting": 126,
+          "unsent": 77,
+          "lag": 75
+        },
+        {
+          "ms": 11317,
+          "seq": 1154,
+          "waiting": 119,
+          "unsent": 94,
+          "lag": 93
+        },
+        {
+          "ms": 11838,
+          "seq": 1192,
+          "waiting": 107,
+          "unsent": 113,
+          "lag": 112
+        },
+        {
+          "ms": 12357,
+          "seq": 1220,
+          "waiting": 105,
+          "unsent": 127,
+          "lag": 126
+        },
+        {
+          "ms": 12876,
+          "seq": 1255,
+          "waiting": 96,
+          "unsent": 144,
+          "lag": 143
+        },
+        {
+          "ms": 13407,
+          "seq": 1293,
+          "waiting": 85,
+          "unsent": 161,
+          "lag": 159
+        },
+        {
+          "ms": 13941,
+          "seq": 1330,
+          "waiting": 73,
+          "unsent": 177,
+          "lag": 175
+        },
+        {
+          "ms": 14458,
+          "seq": 1368,
+          "waiting": 62,
+          "unsent": 195,
+          "lag": 194
+        },
+        {
+          "ms": 14976,
+          "seq": 1404,
+          "waiting": 52,
+          "unsent": 212,
+          "lag": 211
+        },
+        {
+          "ms": 15499,
+          "seq": 1442,
+          "waiting": 16,
+          "unsent": 230,
+          "lag": 229
+        }
+      ]
+    },
+    {
+      "id": "f8b79de4-ae58-44d3-ade5-251018e76cd5",
+      "summary": {
+        "rate": 80,
+        "seconds": 15,
+        "count": 1200,
+        "achieved": 67.32,
+        "p50": 2463.19,
+        "p95": 3714.74,
+        "p99": 3754.54,
+        "max": 3762.9,
+        "limited": 974,
+        "peak": 128,
+        "waiting": 127,
+        "lag": 623
+      },
+      "minutes": [
+        {
+          "p50": 2463.19,
+          "p95": 3714.74,
+          "p99": 3754.54,
+          "max": 3762.9
+        }
+      ],
+      "before": {
+        "symbol": "ALT",
+        "seq": 1460,
+        "waiting": 0,
+        "peakWaiting": 127,
+        "lastServiceMs": 12.9164,
+        "unsent": 0,
+        "projected": 1460,
+        "timings": {
+          "lookupMs": 5.2838,
+          "prepareMs": 169.0263,
+          "encodeMs": 408.043,
+          "beginMs": 2239.5663,
+          "executeMs": 8606.8753,
+          "commitMs": 16736.8225,
+          "commits": 1460
+        },
+        "runtime": ".NET 10.0.16"
+      },
+      "after": {
+        "symbol": "ALT",
+        "seq": 2660,
+        "waiting": 0,
+        "peakWaiting": 127,
+        "lastServiceMs": 17.0468,
+        "unsent": 0,
+        "projected": 2660,
+        "timings": {
+          "lookupMs": 12.708,
+          "prepareMs": 262.3235,
+          "encodeMs": 629.8668,
+          "beginMs": 3679.9958,
+          "executeMs": 13273.983,
+          "commitMs": 28066.9412,
+          "commits": 2660
+        },
+        "runtime": ".NET 10.0.16"
+      },
+      "queue": [
+        {
+          "ms": 16,
+          "seq": 1460,
+          "waiting": 0,
+          "unsent": 0,
+          "lag": 0
+        },
+        {
+          "ms": 540,
+          "seq": 1496,
+          "waiting": 4,
+          "unsent": 26,
+          "lag": 25
+        },
+        {
+          "ms": 1097,
+          "seq": 1511,
+          "waiting": 31,
+          "unsent": 34,
+          "lag": 33
+        },
+        {
+          "ms": 1773,
+          "seq": 1514,
+          "waiting": 72,
+          "unsent": 34,
+          "lag": 33
+        },
+        {
+          "ms": 2337,
+          "seq": 1536,
+          "waiting": 106,
+          "unsent": 45,
+          "lag": 45
+        },
+        {
+          "ms": 2857,
+          "seq": 1560,
+          "waiting": 126,
+          "unsent": 55,
+          "lag": 55
+        },
+        {
+          "ms": 3391,
+          "seq": 1588,
+          "waiting": 126,
+          "unsent": 68,
+          "lag": 67
+        },
+        {
+          "ms": 3925,
+          "seq": 1614,
+          "waiting": 126,
+          "unsent": 81,
+          "lag": 80
+        },
+        {
+          "ms": 4460,
+          "seq": 1636,
+          "waiting": 127,
+          "unsent": 92,
+          "lag": 90
+        },
+        {
+          "ms": 4994,
+          "seq": 1667,
+          "waiting": 126,
+          "unsent": 106,
+          "lag": 105
+        },
+        {
+          "ms": 5518,
+          "seq": 1713,
+          "waiting": 127,
+          "unsent": 129,
+          "lag": 128
+        },
+        {
+          "ms": 6035,
+          "seq": 1755,
+          "waiting": 126,
+          "unsent": 149,
+          "lag": 148
+        },
+        {
+          "ms": 6549,
+          "seq": 1802,
+          "waiting": 125,
+          "unsent": 172,
+          "lag": 172
+        },
+        {
+          "ms": 7074,
+          "seq": 1850,
+          "waiting": 125,
+          "unsent": 197,
+          "lag": 196
+        },
+        {
+          "ms": 7615,
+          "seq": 1881,
+          "waiting": 125,
+          "unsent": 211,
+          "lag": 210
+        },
+        {
+          "ms": 8139,
+          "seq": 1930,
+          "waiting": 125,
+          "unsent": 236,
+          "lag": 235
+        },
+        {
+          "ms": 8669,
+          "seq": 1964,
+          "waiting": 126,
+          "unsent": 251,
+          "lag": 250
+        },
+        {
+          "ms": 9219,
+          "seq": 2000,
+          "waiting": 126,
+          "unsent": 267,
+          "lag": 265
+        },
+        {
+          "ms": 9740,
+          "seq": 2045,
+          "waiting": 126,
+          "unsent": 292,
+          "lag": 290
+        },
+        {
+          "ms": 10332,
+          "seq": 2070,
+          "waiting": 127,
+          "unsent": 305,
+          "lag": 304
+        },
+        {
+          "ms": 10874,
+          "seq": 2092,
+          "waiting": 126,
+          "unsent": 315,
+          "lag": 314
+        },
+        {
+          "ms": 11409,
+          "seq": 2118,
+          "waiting": 126,
+          "unsent": 328,
+          "lag": 327
+        },
+        {
+          "ms": 11924,
+          "seq": 2145,
+          "waiting": 127,
+          "unsent": 343,
+          "lag": 342
+        },
+        {
+          "ms": 12450,
+          "seq": 2166,
+          "waiting": 126,
+          "unsent": 353,
+          "lag": 352
+        },
+        {
+          "ms": 12980,
+          "seq": 2202,
+          "waiting": 126,
+          "unsent": 374,
+          "lag": 372
+        },
+        {
+          "ms": 13507,
+          "seq": 2241,
+          "waiting": 126,
+          "unsent": 394,
+          "lag": 393
+        },
+        {
+          "ms": 14034,
+          "seq": 2282,
+          "waiting": 126,
+          "unsent": 417,
+          "lag": 416
+        },
+        {
+          "ms": 14550,
+          "seq": 2332,
+          "waiting": 126,
+          "unsent": 445,
+          "lag": 444
+        },
+        {
+          "ms": 15066,
+          "seq": 2389,
+          "waiting": 127,
+          "unsent": 477,
+          "lag": 476
+        },
+        {
+          "ms": 15587,
+          "seq": 2453,
+          "waiting": 125,
+          "unsent": 513,
+          "lag": 512
+        },
+        {
+          "ms": 16107,
+          "seq": 2502,
+          "waiting": 127,
+          "unsent": 542,
+          "lag": 540
+        },
+        {
+          "ms": 16635,
+          "seq": 2549,
+          "waiting": 110,
+          "unsent": 570,
+          "lag": 569
+        },
+        {
+          "ms": 17148,
+          "seq": 2596,
+          "waiting": 63,
+          "unsent": 597,
+          "lag": 596
+        },
+        {
+          "ms": 17672,
+          "seq": 2644,
+          "waiting": 15,
+          "unsent": 625,
+          "lag": 623
+        }
+      ]
+    }
+  ]
+}

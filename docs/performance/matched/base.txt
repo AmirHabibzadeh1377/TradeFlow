@@ -1,0 +1,37 @@
+wait_type waiting_tasks_count wait_time_ms
+--------- ------------------- ------------
+PREEMPTIVE_OS_FLUSHFILEBUFFERS 2677 16736
+WRITELOG 2772 7278
+SOS_SCHEDULER_YIELD 784 350
+MEMORY_ALLOCATION_EXT 65033 342
+PREEMPTIVE_OS_WRITEFILEGATHER 2 147
+WAIT_ON_SYNC_STATISTICS_REFRESH 6 69
+PAGELATCH_EX 86 63
+PAGEIOLATCH_EX 12 33
+PAGELATCH_UP 1 10
+PAGELATCH_SH 1 8
+WRITE_COMPLETION 9 8
+IO_COMPLETION 8 6
+PREEMPTIVE_OS_FILEOPS 3 4
+PREEMPTIVE_OS_CRYPTACQUIRECONTEXT 4 2
+PAGEIOLATCH_UP 2 2
+PREEMPTIVE_OS_GETDISKFREESPACE 3 1
+calls cpu_ms elapsed_ms reads statement_text
+----- ------ ---------- ----- --------------
+2660 12165 12425 5345631 SELECT @trades=(     SELECT TOP(100) JSON_VALUE(value,'$.tradeId') AS trade
+2160 1269 1298 45575 INSERT dbo.Events(Symbol,Seq,EventIndex,Kind,SchemaVersion,Payload) SELECT
+785 1165 1245 545708 SELECT Seq,Payload FROM (     SELECT TOP(1) Seq,Payload,NextAttemptUtc FROM
+2660 975 998 66427 INSERT dbo.Commands(Symbol,Seq,OwnerId,RequestId,InputJson,ReceiptJson,Trac
+2660 918 953 29171 UPDATE dbo.MarketViews SET Seq=@next,Frame=@frame,Trades=COALESCE(@trades,'
+2655 806 809 7965 UPDATE o SET Status=c.Status,FilledQty=c.FilledQty,LeavesQty=c.LeavesQty,
+2660 735 736 64583 SELECT @last=Seq,@prior=Trades FROM dbo.MarketViews WITH(UPDLOCK,HOLDLOCK)
+2660 677 679 25972 INSERT dbo.Orders(Symbol,OrderId,OwnerId,AcceptedSeq,Side,Kind,Tif,PriceTic
+2660 528 652 33015 UPDATE dbo.Outbox SET Sent=1,Attempts=Attempts+1     WHERE Symbol=@symbol A
+2660 492 495 7980 UPDATE dbo.Symbols SET LastCommandSeq=@seq WHERE Symbol=@symbol AND LastCom
+2660 468 571 41979 INSERT dbo.Outbox(Symbol,Seq,Payload,PrivateUpdates) VALUES(@symbol,@seq,@f
+2157 457 467 22514 INSERT dbo.Executions(Symbol,Seq,FillIndex,MakerOrderId,TakerOrderId,PriceT
+225 245 245 12221 UPDATE dbo.Inbox SET Notified=1 WHERE Consumer='market-v1' AND Symbol=@symb
+2660 180 187 17881 INSERT dbo.Inbox(Consumer,Symbol,Seq) VALUES('market-v1',@symbol,@next); CO
+num_of_writes io_stall_write_ms
+------------- -----------------
+5715 9630

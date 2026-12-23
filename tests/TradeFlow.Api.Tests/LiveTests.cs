@@ -20,6 +20,7 @@ public sealed class LiveTests : IAsyncLifetime
     private WebApplication app = null!;
     private HttpClient client = null!;
     private LiveSettings settings = null!;
+    private Uri broker = null!;
     private ProjectionStore store = null!;
     private readonly List<HubConnection> hubs = [];
 
@@ -33,6 +34,7 @@ public sealed class LiveTests : IAsyncLifetime
         app = ApiHost.Create([.. args]);
         await app.StartAsync();
         settings = app.Services.GetRequiredService<LiveSettings>();
+        if (!offline) broker = new Uri(settings.Broker);
         store = app.Services.GetRequiredService<ProjectionStore>();
         client = new HttpClient(new SocketsHttpHandler { UseProxy = false })
         {
@@ -53,7 +55,7 @@ public sealed class LiveTests : IAsyncLifetime
     {
         await Stop();
         db.Dispose();
-        ConnectionFactory factory = new() { Uri = new Uri("amqp://127.0.0.1:5679") };
+        ConnectionFactory factory = new() { Uri = broker };
         await using IConnection conn = await factory.CreateConnectionAsync();
         await using IChannel channel = await conn.CreateChannelAsync();
         foreach (string symbol in new[] { "DEMO", "ALT" })
@@ -157,7 +159,7 @@ public sealed class LiveTests : IAsyncLifetime
         Assert.Equal(3, (await client.GetFromJsonAsync<JsonElement>("book")).GetProperty("asOfSeq").GetInt64());
         string body = db.Scalar("SELECT Payload FROM dbo.Outbox WHERE Seq=3");
         await Stop();
-        ConnectionFactory factory = new() { Uri = new Uri("amqp://127.0.0.1:5679") };
+        ConnectionFactory factory = new() { Uri = broker };
         await using IConnection conn = await factory.CreateConnectionAsync();
         await using IChannel channel = await conn.CreateChannelAsync(new CreateChannelOptions(true, true));
         string queue = settings.Queue("DEMO");

@@ -1,0 +1,31 @@
+wait_type waiting_tasks_count wait_time_ms
+--------- ------------------- ------------
+PREEMPTIVE_OS_FLUSHFILEBUFFERS 2669 15634
+WRITELOG 2886 7065
+MEMORY_ALLOCATION_EXT 64970 474
+WAIT_ON_SYNC_STATISTICS_REFRESH 6 241
+LATCH_EX 2 180
+PAGEIOLATCH_EX 6 101
+SOS_SCHEDULER_YIELD 898 26
+WRITE_COMPLETION 1 10
+PAGELATCH_EX 16 2
+PREEMPTIVE_OS_GETDISKFREESPACE 1 1
+calls cpu_ms elapsed_ms reads statement_text
+----- ------ ---------- ----- --------------
+2655 7863 7899 3254539 SELECT @trades=N'['+STRING_AGG(value,N',') WITHIN GROUP (ORDER BY pos)+N']'
+2160 1315 1316 45574 INSERT dbo.Events(Symbol,Seq,EventIndex,Kind,SchemaVersion,Payload) SELECT
+2660 1238 1271 29173 UPDATE dbo.MarketViews SET Seq=@next,Frame=@frame,Trades=COALESCE(@trades,'
+2660 977 999 66477 INSERT dbo.Commands(Symbol,Seq,OwnerId,RequestId,InputJson,ReceiptJson,Trac
+2655 863 868 7965 UPDATE o SET Status=c.Status,FilledQty=c.FilledQty,LeavesQty=c.LeavesQty,
+2660 785 786 64583 SELECT @last=Seq,@prior=Trades FROM dbo.MarketViews WITH(UPDLOCK,HOLDLOCK)
+2660 706 791 26090 INSERT dbo.Orders(Symbol,OrderId,OwnerId,AcceptedSeq,Side,Kind,Tif,PriceTic
+1430 603 4732 159008 SELECT TOP(@limit) o.Payload,o.PrivateUpdates FROM dbo.Inbox i JOIN dbo.Out
+2494 560 619 10537 SELECT Seq,Payload FROM (     SELECT TOP(1) Seq,Payload,NextAttemptUtc FROM
+2660 535 549 32841 UPDATE dbo.Outbox SET Sent=1,Attempts=Attempts+1     WHERE Symbol=@symbol A
+2660 495 677 7980 UPDATE dbo.Symbols SET LastCommandSeq=@seq WHERE Symbol=@symbol AND LastCom
+2157 472 472 22514 INSERT dbo.Executions(Symbol,Seq,FillIndex,MakerOrderId,TakerOrderId,PriceT
+2660 391 396 41791 INSERT dbo.Outbox(Symbol,Seq,Payload,PrivateUpdates) VALUES(@symbol,@seq,@f
+222 285 290 12208 UPDATE dbo.Inbox SET Notified=1 WHERE Consumer='market-v1' AND Symbol=@symb
+num_of_writes io_stall_write_ms
+------------- -----------------
+5586 9213
