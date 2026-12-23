@@ -60,36 +60,71 @@ document variability and the measured commits.
 
 ## API load
 
-Historical HTTP sample from [900214b](https://github.com/AmirHabibzadeh1377/TradeFlow/commit/900214b403ef2efbd34e7d6fa53bd5c5d26f3e43).
-The API load test was separate and was not repeated for this engine report.
+[Latest raw samples](api.json) · [Restart checks](api-runs/restart.json)
 
-[Raw responses, timing samples and queue observations](api.json)
+Windows 11 x64, i7-1355U, Node 24.24.0, Docker Desktop on loopback port
+15080, .NET 10.0.16, SQL Server 2022 Developer, RabbitMQ 4 and Redis 7.
+Each run used a fresh ALT book, 20 sequential warmups and 500 timed requests
+on eight closed-loop workers. One demo actor submitted unique one-lot Market
+IOC buys without retries. The empty book yields Expired orders, so these runs
+exercise durable writes without matching. Latency includes response parsing.
+Percentiles use nearest ranks. The last row is the published run.
 
-The Node 24.24.0 client used HTTP over loopback to Docker Desktop with
-SQL Server 2022 Developer, .NET 10.0.16, RabbitMQ 4 and Redis 7.
-Twenty sequential warmups preceded 500 timed requests on eight closed-loop
-workers, all using the same demo identity with distinct request and order IDs.
-Each request was a one-lot Market IOC buy on an empty ALT book. Expected result
-was HTTP 200 with Expired status. No retries. This workload exercises durable
-command processing without matching. Latency includes response body parsing.
+| Source and samples | Seconds | Requests/s | p50 ms | p95 ms | p99 ms | Peak sampled unsent |
+|---|---:|---:|---:|---:|---:|---:|
+| [900214b](api-runs/900214b.json) | 6.88 | 72.63 | 97.35 | 188.08 | 246.47 | 122 |
+| [900214b](api-runs/900214b-g.json) | 9.68 | 51.67 | 140.11 | 259.70 | 356.90 | 162 |
+| [7debdb3](api-runs/7debdb3-a.json) | 11.30 | 44.24 | 169.01 | 299.33 | 357.60 | 218 |
+| [33c397e](api-runs/33c397e-b.json) | 8.71 | 57.42 | 135.71 | 213.36 | 226.10 | 224 |
+| [04ae03f](api-runs/04ae03f-c.json) | 10.21 | 48.95 | 157.69 | 270.63 | 303.83 | 188 |
+| [04ae03f](api-runs/04ae03f-d.json) | 11.46 | 43.64 | 175.00 | 281.28 | 332.18 | 149 |
+| [421495b](api-runs/421495b-e.json) | 12.07 | 41.44 | 155.52 | 392.39 | 510.43 | 127 |
+| [421495b](api.json) | 11.62 | 43.04 | 175.40 | 253.45 | 284.06 | 117 |
 
-| Metric | Result |
-|---|---:|
-| Run duration | 6.884 s |
-| Throughput | 72.63 requests/s |
-| p50 / p95 / p99 | 97.35 / 188.08 / 246.47 ms |
-| HTTP, transport or receipt errors | 0 / 500 (0%) |
-| Highest sampled waiting count | 7 |
-| Highest observed at admission | 7 |
-| Final committed / projected sequence | 520 / 520 |
-| Remaining unpublished rows | 0 |
+All runs had 0/500 errors, HTTP 200 and each command sequence from 21 to
+520 exactly once. Observed waiting depth peaked at seven, both in the
+monitor and at admission, excluding the executing command. The observer
+waited 20 ms between HTTP polls. Peak unpublished rows are separate from
+the worker queue and may miss spikes. Every run drained to 520 committed,
+520 projected and zero unsent. Restart checks on the new runs confirmed the
+same state after restarting only the app.
 
-Nearest-rank percentiles cover all timed requests. A separate observer sampled
-the queue every 20 ms plus HTTP turnaround. Admission high-water readings span
-the worker lifetime including warmup. These counts exclude the executing command
-and may miss brief spikes. After draining, the API container was restarted and
-the operator endpoint again reported 520 committed and 520 projected.
-This run did not measure saturation, a mixed order book or browser delivery latency.
+### Interpretation
+
+The first 900214b row is the archived report. The second is a control rerun
+of that API and driver after the other runs, with current static web assets
+for the readiness check. The API endpoints exercised do not load the dashboard.
+7debdb3 was main at the start of this review. 33c397e replaced two full
+order-history scans per outbox frame with the book's ordered price totals,
+materialized changed orders once and replaced per-command temporary table
+DDL with a keyed SQL table variable. Two 04ae03f trials tested a server-side
+transaction wrapper. It showed no consistent advantage and was reverted.
+421495b retains the late-rollback regression test. Its src and tools trees
+are identical to 33c397e.
+
+| Metric | Median of three retained-code runs | vs archived | vs old API rerun | vs starting main |
+|---|---:|---:|---:|---:|
+| Requests/s | 43.04 | -40.7% | -16.7% | -2.7% |
+| p50 ms | 155.52 | +59.8% | +11.0% | -8.0% |
+| p95 ms | 253.45 | +34.8% | -2.4% | -15.3% |
+| p99 ms | 284.06 | +15.3% | -20.4% | -20.6% |
+
+Each metric is the median of the three run-level values (33c397e and both
+421495b runs). Percentages use unrounded values. Throughput ranged from
+41.44 to 57.42 requests/s and p99 from 226.10 to 510.43 ms. The archived
+72.63 requests/s was not reproduced even on the old API (51.67 requests/s).
+The current samples do not establish a throughput improvement or isolate
+the cause of the gap. Tail latencies varied substantially. Other applications
+and containers were active. The app acknowledged writes before publication
+caught up. In the last run 405 of 520 commands were projected at the first
+post-load check, with convergence observed 2.48 s after the timed requests.
+
+The driver now checks exact status and sequence ranges. The first operator
+read after monitoring stops is recorded as atCompletion. settledMs measures
+time from the last timed response through observed convergence, including
+monitor shutdown and 250 ms polling intervals. It is excluded from throughput.
+These are shared-host observations, not estimates of saturation, mixed-book
+performance or browser delivery latency.
 
 ## Reproduce
 
@@ -106,5 +141,5 @@ Export immediately from the measured checkout. Inspect the console diagnostics
 and raw samples before publishing. For the separate HTTP test follow the
 [stack guide](../../README.md#quick-start) with a fresh Compose project and
 run `node tools/load.mjs 5080 500 8` against an unused ALT symbol. The
-driver writes synthetic orders and saves .artifacts/load.json. The historical
-run used port 15080. Preserve existing volumes.
+driver writes synthetic orders and saves .artifacts/load.json. The recorded
+runs used port 15080. Preserve existing volumes.
