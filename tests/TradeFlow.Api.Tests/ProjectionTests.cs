@@ -5,6 +5,30 @@ namespace TradeFlow.Api.Tests;
 public sealed class ProjectionTests
 {
     [Fact]
+    public async Task RecentFillsStayNewestFirstAcrossOverflowAndEmptyFrames()
+    {
+        using TestDatabase db = new();
+        Guid id = Database.Migrate(db.Settings);
+        ProjectionStore store = new(new LiveSettings(db.Settings, "", "", id.ToString("N")));
+        List<Fill> expected = [];
+        int seq = 0;
+        foreach (int count in new[] { 105, 3, 0 })
+        {
+            seq++;
+            Fill[] fills = Enumerable.Range(1, count).Select(i => new Fill($"ALT:{seq}:{i}", i, 1)).ToArray();
+            string body = System.Text.Json.JsonSerializer.Serialize(new MarketFrame("ALT", seq, [], [], fills),
+                System.Text.Json.JsonSerializerOptions.Web);
+            db.Change($$"""
+                INSERT dbo.Commands VALUES('ALT',{{seq}},'a','r{{seq}}','{}','{}','trace',1);
+                INSERT dbo.Outbox(Symbol,Seq,Payload) VALUES('ALT',{{seq}},'{{body}}');
+                """);
+            await store.Apply("ALT", seq, body, default);
+            expected.InsertRange(0, fills.Reverse());
+            Assert.Equal(expected.Take(100), (await store.Read("ALT", default)).Trades);
+        }
+    }
+
+    [Fact]
     public async Task ConfirmedFramesAndNotificationBoundariesSurviveRedelivery()
     {
         using TestDatabase db = new();

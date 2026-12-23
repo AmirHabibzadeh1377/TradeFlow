@@ -26,7 +26,7 @@ internal sealed class ProjectionStore(LiveSettings settings)
     public Task<Pending?> Head(string symbol, CancellationToken token) =>
         Query<Pending?>(symbol, """
             SELECT Seq,Payload FROM (
-                SELECT TOP(1) Seq,Payload,NextAttemptUtc FROM dbo.Outbox
+                SELECT TOP(1) Seq,Payload,NextAttemptUtc FROM dbo.Outbox WITH (INDEX(IX_Outbox_Head))
                 WHERE Symbol=@symbol AND Sent=0 ORDER BY Seq
             ) head WHERE NextAttemptUtc<=SYSUTCDATETIME()
             """, async cmd =>
@@ -103,16 +103,17 @@ internal sealed class ProjectionStore(LiveSettings settings)
                 SET @next=@last+1;
                 SELECT @frame=Payload FROM dbo.Outbox WHERE Symbol=@symbol AND Seq=@next;
                 IF @frame IS NULL OR @next>@seq THROW 51102,'Missing market frame',1;
-                DECLARE @trades nvarchar(max);
-                SELECT @trades=(
-                    SELECT TOP(100) JSON_VALUE(value,'$.tradeId') AS tradeId,
-                        CONVERT(bigint,JSON_VALUE(value,'$.priceTicks')) AS priceTicks,
-                        CONVERT(bigint,JSON_VALUE(value,'$.quantity')) AS quantity
+                -- Both inputs contain server-serialized public Fill objects. Preserve
+                -- their JSON, reversing only the incoming fills (newest first).
+                DECLARE @trades nvarchar(max)=@prior;
+                IF JSON_QUERY(@frame,'$.trades')<>N'[]'
+                    SELECT @trades=N'['+STRING_AGG(value,N',') WITHIN GROUP (ORDER BY pos)+N']'
                     FROM (
-                        SELECT -1-CONVERT(int,[key]) AS pos,value FROM OPENJSON(@frame,'$.trades')
-                        UNION ALL SELECT CONVERT(int,[key]),value FROM OPENJSON(@prior)
-                    ) f ORDER BY pos FOR JSON PATH
-                );
+                        SELECT TOP(100) pos,value FROM (
+                            SELECT -1-CONVERT(int,[key]) AS pos,value FROM OPENJSON(@frame,'$.trades')
+                            UNION ALL SELECT CONVERT(int,[key]),value FROM OPENJSON(@prior)
+                        ) f ORDER BY pos
+                    ) recent;
                 UPDATE dbo.MarketViews SET Seq=@next,Frame=@frame,Trades=COALESCE(@trades,'[]')
                     WHERE Symbol=@symbol;
                 INSERT dbo.Inbox(Consumer,Symbol,Seq) VALUES('market-v1',@symbol,@next);
