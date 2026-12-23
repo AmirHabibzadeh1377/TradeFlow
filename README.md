@@ -60,3 +60,24 @@ and open levels and runs automatically in Debug.
 All history and request keys live in memory without eviction. Restart clears
 state. No durable storage, networking, account balances or live trading.
 
+
+## M2 local HTTP demo
+
+Run `dotnet run --project src/TradeFlow.Api -c Release --no-build` after building.
+Open [TradeFlow.http](TradeFlow.http) and execute requests in order against
+`http://127.0.0.1:5080`. Use DEMO or ALT. Public book and trades require no token.
+Private endpoints accept the local demo tokens demo-a through demo-d as Bearer
+credentials. These are public test identities. Keep the process on loopback.
+Send an Idempotency-Key for every POST. Retry with the identical body and key
+after a timeout. Disconnecting after admission does not withdraw a command.
+
+Each symbol has its own single reader and 1,024 waiting slots. Full queues
+return 503 with Retry-After in seconds. Readers see immutable snapshots after
+each completed command. Public trades retain the newest 100 fills. Book queries
+aggregate in memory over order history. For local memory control a session
+defaults to 100,000 sequenced commands per symbol, including business rejections.
+After that, previous keys still work and fresh writes return 503 SessionLimit.
+Restarting discards all state. SQL durability is planned for M3.
+
+Override settings with e.g. `-- --Port=5081 --QueueCapacity=128 --MaxCommands=5000`
+after the run command. The API tests use real Kestrel on ephemeral loopback ports.

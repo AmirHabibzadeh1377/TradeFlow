@@ -1,0 +1,112 @@
+using System.Text.Json;
+using TradeFlow.Core;
+
+namespace TradeFlow.Api;
+
+public sealed record Input(string OrderId, string Side, string Kind, string Tif, long Quantity, long? PriceTicks)
+{
+    public required string OrderId { get; init; } = OrderId;
+    public required long Quantity { get; init; } = Quantity;
+}
+
+internal static class Endpoints
+{
+    private static Market MarketFor(HttpContext ctx) => (Market)ctx.Items["market"]!;
+    private static string Actor(HttpContext ctx) => (string)ctx.Items["actor"]!;
+    private static string Key(HttpContext ctx) => ctx.Request.Headers["Idempotency-Key"].ToString();
+
+    internal static IResult Error(HttpContext ctx, int status, string code, long? seq = null, string? trace = null)
+    {
+        Dictionary<string, object?> fields = new() { ["code"] = code, ["traceId"] = trace ?? ctx.TraceIdentifier };
+        if (seq.HasValue) fields["commandSeq"] = seq;
+        return Results.Problem(statusCode: status, title: code, extensions: fields);
+    }
+
+    private static bool Named<T>(string text, out T value) where T : struct, Enum =>
+        Enum.TryParse(text, out value) && Enum.IsDefined(value) && value.ToString() == text;
+
+    internal static async Task<IResult> Place(HttpContext ctx, string symbol)
+    {
+        if (!ctx.Request.HasJsonContentType()) return Error(ctx, 400, "InvalidFormat");
+        Input? input;
+        try { input = await ctx.Request.ReadFromJsonAsync<Input>(); }
+        catch (JsonException) { return Error(ctx, 400, "InvalidFormat"); }
+        catch (BadHttpRequestException) { return Error(ctx, 400, "InvalidFormat"); }
+        if (input == null || !Named(input.Side, out Side side) || !Named(input.Kind, out OrderKind kind)
+            || !Named(input.Tif, out TimeInForce tif)) return Error(ctx, 400, "InvalidFormat");
+        return await Write(ctx, new PlaceOrder(symbol, Actor(ctx), Key(ctx), input.OrderId, side, kind,
+            tif, input.Quantity, input.PriceTicks));
+    }
+
+    internal static Task<IResult> Cancel(HttpContext ctx, string symbol, string id) =>
+        Write(ctx, new CancelOrder(symbol, Actor(ctx), Key(ctx), id));
+
+    private static async Task<IResult> Write(HttpContext ctx, Command command)
+    {
+        Task<Decision>? pending = MarketFor(ctx).Submit(command, ctx.TraceIdentifier);
+        if (pending == null)
+        {
+            ctx.Response.Headers.RetryAfter = "1";
+            return Error(ctx, 503, "QueueUnavailable");
+        }
+        // Client disconnection must not cancel an admitted command.
+        Decision decision = await pending;
+        if (decision.Receipt is not Receipt r) return Error(ctx, 503, "SessionLimit");
+        int status = r.ResultCode switch
+        {
+            ResultCode.Accepted => 200,
+            ResultCode.InvalidFormat => 400,
+            ResultCode.OrderNotFound or ResultCode.UnknownSymbol => 404,
+            ResultCode.IdempotencyConflict or ResultCode.DuplicateOrderId or ResultCode.OrderClosed => 409,
+            _ => 422
+        };
+        if (status != 200) return Error(ctx, status, r.ResultCode.ToString(), r.CommandSeq, decision.TraceId);
+        return Results.Ok(new { r.ResultCode, r.CommandSeq, order = Summary(r.Order!), executions = r.Executions.Select(Fill.From) });
+    }
+
+    private static object Summary(OrderSnapshot o) => new
+    {
+        o.Source.OrderId, o.Status, originalQty = o.Source.Quantity, o.FilledQty, o.LeavesQty,
+        o.CancelledQty, o.ExpiredQty, averagePriceTicks = o.AveragePrice
+    };
+
+    private static object Personal(Entry e) => new
+    {
+        e.AcceptedSeq, order = Summary(e.Order), e.Order.Source.Side, e.Order.Source.Kind,
+        e.Order.Source.Tif, e.Order.Source.PriceTicks, e.Executions, e.Reason
+    };
+
+    internal static IResult One(HttpContext ctx, string id)
+    {
+        Entry? entry = MarketFor(ctx).Current.Orders.GetValueOrDefault(id);
+        return entry?.Order.Source.OwnerId == Actor(ctx)
+            ? Results.Ok(Personal(entry)) : Error(ctx, 404, "OrderNotFound");
+    }
+
+    internal static IResult List(HttpContext ctx, long? beforeSeq, int? limit)
+    {
+        if (limit is < 1 or > 100 || beforeSeq is <= 0) return Error(ctx, 400, "InvalidPage");
+        string owner = Actor(ctx);
+        return Results.Ok(MarketFor(ctx).Current.Orders.Values
+            .Where(e => e.Order.Source.OwnerId == owner && (beforeSeq == null || e.AcceptedSeq < beforeSeq))
+            .OrderByDescending(e => e.AcceptedSeq).Take(limit ?? 20).Select(Personal));
+    }
+
+    internal static IResult Trades(HttpContext ctx, int? limit)
+    {
+        if (limit is < 1 or > 100) return Error(ctx, 400, "InvalidPage");
+        return Results.Ok(MarketFor(ctx).Current.Trades.Take(limit ?? 20));
+    }
+
+    internal static IResult Book(HttpContext ctx, int? depth)
+    {
+        if (depth is < 1 or > 50) return Error(ctx, 400, "InvalidDepth");
+        Snapshot view = MarketFor(ctx).Current;
+        object Levels(Side side) => view.Orders.Values.Select(e => e.Order)
+            .Where(o => o.LeavesQty > 0 && o.Source.Side == side)
+            .GroupBy(o => o.Source.PriceTicks!.Value)
+            .OrderBy(g => side == Side.Buy ? -g.Key : g.Key)
+            .Take(depth ?? 10).Select(g => new { priceTicks = g.Key, quantity = g.Sum(o => o.LeavesQty) });
+        return Results.Ok(new { asOfSeq = view.Seq, bids = Levels(Side.Buy), asks = Levels(Side.Sell) });
+    }
+}

@@ -120,6 +120,8 @@ internal sealed class OrderBook
         if (level.Queue.Count == 0) Levels(source.Side).Remove(source.PriceTicks!.Value);
     }
 
+    internal OrderSnapshot? Find(string id) => history.GetValueOrDefault(id);
+
     internal void Verify()
     {
         if (asks.Count > 0 && bids.Count > 0 && bids.First().Key >= asks.First().Key)

@@ -1,4 +1,10 @@
 <Solution>
-  <Project Path="src/TradeFlow.Core/TradeFlow.Core.csproj" />
-  <Project Path="tests/TradeFlow.Core.Tests/TradeFlow.Core.Tests.csproj" />
+  <Folder Name="/src/">
+    <Project Path="src/TradeFlow.Core/TradeFlow.Core.csproj" />
+    <Project Path="src/TradeFlow.Api/TradeFlow.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TradeFlow.Core.Tests/TradeFlow.Core.Tests.csproj" />
+    <Project Path="tests/TradeFlow.Api.Tests/TradeFlow.Api.Tests.csproj" />
+  </Folder>
 </Solution>

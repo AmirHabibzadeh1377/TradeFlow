@@ -1,0 +1,36 @@
+@url = http://127.0.0.1:5080/api/v1/symbols/DEMO
+
+### Rest a sell order
+POST {{url}}/orders
+Authorization: Bearer demo-a
+Content-Type: application/json
+Idempotency-Key: sell-1
+
+{"orderId":"S1","side":"Sell","kind":"Limit","tif":"GTC","quantity":5,"priceTicks":100}
+
+### Fill three lots
+POST {{url}}/orders
+Authorization: Bearer demo-b
+Content-Type: application/json
+Idempotency-Key: buy-1
+
+{"orderId":"B1","side":"Buy","kind":"Market","tif":"IOC","quantity":3}
+
+### Public depth
+GET {{url}}/book?depth=10
+
+### Public executions
+GET {{url}}/trades?limit=20
+
+### Personal order
+GET {{url}}/orders/S1
+Authorization: Bearer demo-a
+
+### Personal history
+GET {{url}}/orders?limit=20
+Authorization: Bearer demo-a
+
+### Cancel remaining lots
+POST {{url}}/orders/S1/cancel
+Authorization: Bearer demo-a
+Idempotency-Key: cancel-1

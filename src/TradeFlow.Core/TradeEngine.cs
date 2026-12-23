@@ -8,6 +8,11 @@ public sealed class TradeEngine
 
     public IEnumerable<OrderSnapshot> OpenOrders => books.Values.SelectMany(book => book.OpenOrders).ToArray();
 
+    public OrderSnapshot? FindOrder(string symbol, string id) => books.GetValueOrDefault(symbol)?.Find(id);
+
+    public bool HasRequest(Command command) =>
+        requests.ContainsKey((command.Symbol, command.OwnerId, command.RequestId));
+
     public Outcome Execute(Command command)
     {
         if (command is not (PlaceOrder or CancelOrder) || !Valid(command.Symbol) ||
