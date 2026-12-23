@@ -24,6 +24,25 @@ public sealed class PersistenceTests : IDisposable
         market.Submit(input, Guid.NewGuid().ToString())!.WaitAsync(TimeSpan.FromSeconds(15));
 
     [Fact]
+    public async Task LateOutboxFailureRollsBackMatchingAndAllowsRetry()
+    {
+        await using Market market = Start();
+        await Run(market, sell);
+        db.Change("ALTER TABLE dbo.Outbox ADD CONSTRAINT BlockSecond CHECK (Seq <> 2)");
+        Assert.Equal("WriteNotCommitted", (await Run(market, buy)).Error);
+        Assert.Equal(1, market.Current.Seq);
+        Assert.Equal(5, market.Current.Orders["S"].Order.LeavesQty);
+        Assert.Equal(1, db.Count("Commands"));
+        Assert.Equal(1, db.Count("Orders"));
+        Assert.Equal(0, db.Count("Executions"));
+        Assert.Equal(2, db.Count("Events"));
+        Assert.Equal(1, db.Count("Outbox"));
+        db.Change("ALTER TABLE dbo.Outbox DROP CONSTRAINT BlockSecond");
+        Assert.Equal(2, (await Run(market, buy)).Receipt!.CommandSeq);
+        Assert.Equal(1, db.Count("Executions"));
+    }
+
+    [Fact]
     public async Task OutboxLevelsMatchCommittedSnapshotAcrossRecovery()
     {
         async Task Check(Market market, Command command)

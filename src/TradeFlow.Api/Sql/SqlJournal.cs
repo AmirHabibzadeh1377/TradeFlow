@@ -11,6 +11,20 @@ internal sealed class SqlJournal(string settings, string symbol, int interval,
     Action<FaultPoint>? inject = null) : IDisposable
 {
     private static readonly string AppendSql = Database.Script("Append");
+    // Keep the journal, order state and outbox atomic in a single server round trip.
+    private static readonly string AtomicAppend = $"""
+        SET NOCOUNT ON;
+        SET XACT_ABORT ON;
+        BEGIN TRY
+            BEGIN TRANSACTION;
+            {AppendSql}
+            COMMIT TRANSACTION;
+        END TRY
+        BEGIN CATCH
+            IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;
+            THROW;
+        END CATCH;
+        """;
     private SqlConnection connection = null!;
 
     private SqlCommand Query(string sql)
@@ -100,7 +114,7 @@ internal sealed class SqlJournal(string settings, string symbol, int interval,
             return new { o.Source, o.Status, o.FilledQty, o.LeavesQty, o.CancelledQty,
                 o.ExpiredQty, o.Notional, entry.AcceptedSeq, entry.Reason };
         }).ToArray();
-        using SqlCommand query = Query(AppendSql);
+        using SqlCommand query = Query(inject == null ? AtomicAppend : AppendSql);
         Identity(query, input);
         query.Parameters.AddWithValue("@seq", state.Seq);
         query.Parameters.AddWithValue("@trace", trace);
@@ -115,6 +129,13 @@ internal sealed class SqlJournal(string settings, string symbol, int interval,
         Json("@frame", JsonSerializer.Serialize(frame, JsonSerializerOptions.Web));
         Json("@snapshot", state.Seq % interval == 0 ? JsonSerializer.Serialize(state) : null);
 
+        if (inject == null)
+        {
+            query.ExecuteNonQuery();
+            return;
+        }
+
+        // Fault-injection tests need a client callback between the last statement and commit.
         using SqlTransaction tx = connection.BeginTransaction();
         query.Transaction = tx;
         query.ExecuteNonQuery();
