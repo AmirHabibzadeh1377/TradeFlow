@@ -98,12 +98,21 @@ internal sealed class MarketRelay(LiveSettings settings, ProjectionStore store, 
     private async Task Broadcast(string symbol, CancellationToken token)
     {
         Market market = services.GetRequiredKeyedService<Market>(symbol);
+        // Keep a pending prefix locally until it fills or the next idle poll.
+        // On restart the cursor resets, so uncheckpointed sends may repeat but cannot be lost.
+        long sentThrough = 0;
+        int pending = 0;
         while (market.Available && !token.IsCancellationRequested)
         {
-            List<Notification> batch = await store.Notifications(symbol, token);
+            List<Notification> batch = await store.Notifications(symbol, token, sentThrough, 16 - pending);
             if (batch.Count == 0)
             {
-                await Task.Delay(150, token);
+                if (pending > 0)
+                {
+                    await store.Notified(symbol, sentThrough, token);
+                    pending = 0;
+                }
+                await Task.Delay(100, token);
                 continue;
             }
             foreach (Notification delivery in batch)
@@ -115,8 +124,14 @@ internal sealed class MarketRelay(LiveSettings settings, ProjectionStore store, 
                         new { symbol, frame.Seq, item.Order }, token);
                 await cache.Put(frame);
             }
-            // One broadcaster per symbol. Only mark after every send succeeded.
-            await store.Notified(symbol, batch[^1].Frame.Seq, token);
+            sentThrough = batch[^1].Frame.Seq;
+            pending += batch.Count;
+            if (pending == 16)
+            {
+                await store.Notified(symbol, sentThrough, token);
+                pending = 0;
+            }
+            else await Task.Delay(50, token);
         }
     }
 }

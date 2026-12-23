@@ -25,6 +25,8 @@ public sealed class ProjectionTests
         }
         Assert.Equal(0, await store.Unsent("ALT", default));
         Assert.Equal(17, db.Count("Inbox"));
+        var window = await store.Notifications("ALT", default, 10, 3);
+        Assert.Equal(new long[] { 11, 12, 13 }, window.Select(x => x.Frame.Seq));
         var first = await store.Notifications("ALT", default);
         Assert.Equal(Enumerable.Range(1, 16).Select(x => (long)x), first.Select(x => x.Frame.Seq));
         await store.Notified("ALT", first[^1].Frame.Seq, default);

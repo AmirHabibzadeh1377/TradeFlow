@@ -127,20 +127,21 @@ internal sealed class ProjectionStore(LiveSettings settings)
         } while (more);
     }
 
-    public Task<List<Notification>> Notifications(string symbol, CancellationToken token) =>
+    public Task<List<Notification>> Notifications(string symbol, CancellationToken token, long after = 0, int limit = 16) =>
         Query<List<Notification>>(symbol, """
-            SELECT TOP(16) o.Payload,o.PrivateUpdates FROM dbo.Inbox i
+            SELECT TOP(@limit) o.Payload,o.PrivateUpdates FROM dbo.Inbox i
             JOIN dbo.Outbox o ON i.Symbol=o.Symbol AND i.Seq=o.Seq
-            WHERE i.Consumer='market-v1' AND i.Symbol=@symbol AND i.Notified=0 ORDER BY i.Seq
+            WHERE i.Consumer='market-v1' AND i.Symbol=@symbol AND i.Notified=0 AND i.Seq>@seq ORDER BY i.Seq
             """, async cmd =>
         {
+            cmd.Parameters.AddWithValue("@limit", limit);
             using SqlDataReader row = await cmd.ExecuteReaderAsync(token);
             List<Notification> batch = [];
             while (await row.ReadAsync(token))
                 batch.Add(new(JsonSerializer.Deserialize<MarketFrame>(row.GetString(0), Web)!,
                     row.IsDBNull(1) ? [] : JsonSerializer.Deserialize<PersonalUpdate[]>(row.GetString(1))!));
             return batch;
-        }, token);
+        }, token, after);
 
     public Task Notified(string symbol, long seq, CancellationToken token) =>
         Query(symbol, """
