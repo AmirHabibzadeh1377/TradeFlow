@@ -27,6 +27,10 @@ public sealed class Market : IAsyncDisposable
     internal Exception? Failure { get; private set; }
     public bool Available => available;
     public int Waiting => queue.Reader.Count;
+    private int peakWaiting;
+    private long lastTicks;
+    public int PeakWaiting => Volatile.Read(ref peakWaiting);
+    public double LastServiceMs => TimeSpan.FromTicks(Interlocked.Read(ref lastTicks)).TotalMilliseconds;
 
     internal Market(string symbol, int capacity, SqlJournal journal, ILogger logger,
         Func<Task>? beforeExecute = null, long maxCommands = 100_000)
@@ -69,7 +73,12 @@ public sealed class Market : IAsyncDisposable
     public Task<Decision>? Submit(Command command, string trace)
     {
         TaskCompletionSource<Decision> completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        return queue.Writer.TryWrite(new(command, trace, completion)) ? completion.Task : null;
+        if (!queue.Writer.TryWrite(new(command, trace, completion))) return null;
+        int depth = Waiting;
+        int previous;
+        while (depth > (previous = PeakWaiting) &&
+               Interlocked.CompareExchange(ref peakWaiting, depth, previous) != previous) { }
+        return completion.Task;
     }
 
     private Decision Process(Command command, string trace)
@@ -98,7 +107,10 @@ public sealed class Market : IAsyncDisposable
             try
             {
                 if (beforeExecute != null) await beforeExecute();
-                work.Completion.SetResult(Process(work.Command, work.Trace));
+                long started = Stopwatch.GetTimestamp();
+                Decision result = Process(work.Command, work.Trace);
+                Interlocked.Exchange(ref lastTicks, Stopwatch.GetElapsedTime(started).Ticks);
+                work.Completion.SetResult(result);
             }
             catch (Exception error)
             {

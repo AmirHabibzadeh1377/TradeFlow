@@ -15,7 +15,9 @@ namespace TradeFlow.Api
             WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
             builder.WebHost.ConfigureKestrel(k =>
             {
-                k.Listen(IPAddress.Loopback, builder.Configuration.GetValue("Port", 5080));
+                IPAddress address = builder.Configuration.GetValue("ContainerMode", false)
+                    ? IPAddress.Any : IPAddress.Loopback;
+                k.Listen(address, builder.Configuration.GetValue("Port", 5080));
                 k.Limits.MaxRequestBodySize = 16384;
             });
             builder.Services.ConfigureHttpJsonOptions(options =>
@@ -108,6 +110,9 @@ namespace TradeFlow.Api
             orders.MapPost("/{id}/cancel", Endpoints.Cancel);
             orders.MapGet("/{id}", Endpoints.One);
             orders.MapGet("", Endpoints.List);
+            app.MapGet("/health", () => symbols.All(s => app.Services.GetRequiredKeyedService<Market>(s).Available)
+                ? Results.Ok(new { status = "ready" }) : Results.StatusCode(503));
+            group.MapGet("/ops", Endpoints.Operations);
             group.MapGet("/snapshot", Endpoints.PublicSnapshot);
             group.MapGet("/book", Endpoints.Book);
             group.MapGet("/trades", Endpoints.Trades);

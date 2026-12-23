@@ -9,3 +9,6 @@ test-results/
 playwright-report/
 src/TradeFlow.Api/wwwroot/trading/
 web/e2e-output.log
+.artifacts/
+.tradeflow.local
+BenchmarkDotNet.Artifacts/

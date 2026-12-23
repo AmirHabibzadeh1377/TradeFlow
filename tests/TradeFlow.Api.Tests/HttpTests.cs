@@ -39,6 +39,18 @@ public sealed class HttpTests : IAsyncLifetime
         database.Dispose();
     }
 
+    [Fact]
+    public async Task OperatorCanOnlyObserveAggregateMetrics()
+    {
+        await Send("DEMO/ops", 401, "a");
+        await Send("DEMO/orders", 401, "operator", "x", Ask);
+        await Send("DEMO/orders", 200, "a", "s", Ask);
+        string data = await Send("DEMO/ops", 200, "operator");
+        Assert.Equal(1, Read(data).GetProperty("unsent").GetInt64());
+        Assert.Equal(0, Read(data).GetProperty("waiting").GetInt32());
+        Assert.DoesNotContain("owner", data);
+    }
+
     private const string Ask = """{"orderId":"S","side":"Sell","kind":"Limit","tif":"GTC","quantity":5,"priceTicks":100}""";
     private const string Buy = """{"orderId":"B","side":"Buy","kind":"Market","tif":"IOC","quantity":3}""";
 

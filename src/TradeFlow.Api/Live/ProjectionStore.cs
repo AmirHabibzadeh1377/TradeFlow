@@ -19,6 +19,10 @@ internal sealed class ProjectionStore(LiveSettings settings)
         return await run(command);
     }
 
+    public Task<long> Unsent(string symbol, CancellationToken token) =>
+        Query(symbol, "SELECT COUNT_BIG(*) FROM dbo.Outbox WHERE Symbol=@symbol AND Sent=0",
+            async cmd => (long)(await cmd.ExecuteScalarAsync(token))!, token);
+
     public Task<Pending?> Head(string symbol, CancellationToken token) =>
         Query<Pending?>(symbol, """
             SELECT Seq,Payload FROM (

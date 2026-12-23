@@ -92,6 +92,20 @@ internal static class Endpoints
             .OrderByDescending(e => e.AcceptedSeq).Take(limit ?? 20).Select(Personal));
     }
 
+    internal static async Task<IResult> Operations(HttpContext ctx, string symbol, ProjectionStore store)
+    {
+        if (ctx.Request.Headers.Authorization.ToString() != "Bearer demo-operator")
+            return Error(ctx, 401, "Unauthorized");
+        Market market = MarketFor(ctx);
+        long seq = market.Current.Seq;
+        int waiting = market.Waiting;
+        long unsent = await store.Unsent(symbol, ctx.RequestAborted);
+        long projected = (await store.Read(symbol, ctx.RequestAborted)).Frame.Seq;
+        ctx.Response.Headers.CacheControl = "no-store";
+        return Results.Ok(new { symbol, seq, waiting, market.PeakWaiting, market.LastServiceMs,
+            unsent, projected, runtime = System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription });
+    }
+
     internal static IResult PublicSnapshot(HttpContext ctx, string symbol)
     {
         Snapshot view = MarketFor(ctx).Current;

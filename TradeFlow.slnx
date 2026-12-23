@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/TradeFlow.Benchmarks/TradeFlow.Benchmarks.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/TradeFlow.Core/TradeFlow.Core.csproj" />
     <Project Path="src/TradeFlow.Api/TradeFlow.Api.csproj" />
