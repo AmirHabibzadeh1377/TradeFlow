@@ -1,0 +1,1718 @@
+[
+  {
+    "name": "sweep",
+    "steps": [
+      {
+        "command": {
+          "ownerId": "a",
+          "requestId": "r1",
+          "symbol": "DEMO",
+          "orderId": "S1",
+          "op": "Place",
+          "side": "Sell",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 5,
+          "priceTicks": 100
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 1,
+          "status": "Open",
+          "filledQty": 0,
+          "leavesQty": 5,
+          "cancelledQty": 0,
+          "expiredQty": 0
+        }
+      },
+      {
+        "command": {
+          "ownerId": "b",
+          "requestId": "r2",
+          "symbol": "DEMO",
+          "orderId": "S2",
+          "op": "Place",
+          "side": "Sell",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 4,
+          "priceTicks": 100
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 2,
+          "status": "Open",
+          "filledQty": 0,
+          "leavesQty": 4,
+          "cancelledQty": 0,
+          "expiredQty": 0
+        }
+      },
+      {
+        "command": {
+          "ownerId": "c",
+          "requestId": "r3",
+          "symbol": "DEMO",
+          "orderId": "S3",
+          "op": "Place",
+          "side": "Sell",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 6,
+          "priceTicks": 101
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 3,
+          "status": "Open",
+          "filledQty": 0,
+          "leavesQty": 6,
+          "cancelledQty": 0,
+          "expiredQty": 0
+        }
+      },
+      {
+        "command": {
+          "ownerId": "d",
+          "requestId": "r4",
+          "symbol": "DEMO",
+          "orderId": "B1",
+          "op": "Place",
+          "side": "Buy",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 12,
+          "priceTicks": 102
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 4,
+          "status": "Filled",
+          "filledQty": 12,
+          "leavesQty": 0,
+          "cancelledQty": 0,
+          "expiredQty": 0
+        }
+      },
+      {
+        "command": {
+          "ownerId": "d",
+          "requestId": "r4",
+          "symbol": "DEMO",
+          "orderId": "B1",
+          "op": "Place",
+          "side": "Buy",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 12,
+          "priceTicks": 102
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 4,
+          "status": "Filled",
+          "filledQty": 12,
+          "leavesQty": 0,
+          "cancelledQty": 0,
+          "expiredQty": 0,
+          "replayed": true
+        }
+      }
+    ],
+    "newTrades": [
+      [
+        "DEMO",
+        4,
+        1,
+        "S1",
+        "B1",
+        100,
+        5
+      ],
+      [
+        "DEMO",
+        4,
+        2,
+        "S2",
+        "B1",
+        100,
+        4
+      ],
+      [
+        "DEMO",
+        4,
+        3,
+        "S3",
+        "B1",
+        101,
+        3
+      ]
+    ],
+    "openOrders": [
+      [
+        "DEMO",
+        "S3",
+        101,
+        3
+      ]
+    ]
+  },
+  {
+    "name": "partial_fifo",
+    "steps": [
+      {
+        "command": {
+          "ownerId": "a",
+          "requestId": "r1",
+          "symbol": "DEMO",
+          "orderId": "X",
+          "op": "Place",
+          "side": "Sell",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 4,
+          "priceTicks": 10
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 1,
+          "status": "Open",
+          "filledQty": 0,
+          "leavesQty": 4,
+          "cancelledQty": 0,
+          "expiredQty": 0
+        }
+      },
+      {
+        "command": {
+          "ownerId": "b",
+          "requestId": "r2",
+          "symbol": "DEMO",
+          "orderId": "Y",
+          "op": "Place",
+          "side": "Sell",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 4,
+          "priceTicks": 10
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 2,
+          "status": "Open",
+          "filledQty": 0,
+          "leavesQty": 4,
+          "cancelledQty": 0,
+          "expiredQty": 0
+        }
+      },
+      {
+        "command": {
+          "ownerId": "c",
+          "requestId": "r3",
+          "symbol": "DEMO",
+          "orderId": "Z",
+          "op": "Place",
+          "side": "Buy",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 2,
+          "priceTicks": 10
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 3,
+          "status": "Filled",
+          "filledQty": 2,
+          "leavesQty": 0,
+          "cancelledQty": 0,
+          "expiredQty": 0
+        }
+      },
+      {
+        "command": {
+          "ownerId": "d",
+          "requestId": "r4",
+          "symbol": "DEMO",
+          "orderId": "W",
+          "op": "Place",
+          "side": "Buy",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 3,
+          "priceTicks": 10
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 4,
+          "status": "Filled",
+          "filledQty": 3,
+          "leavesQty": 0,
+          "cancelledQty": 0,
+          "expiredQty": 0
+        }
+      }
+    ],
+    "newTrades": [
+      [
+        "DEMO",
+        3,
+        1,
+        "X",
+        "Z",
+        10,
+        2
+      ],
+      [
+        "DEMO",
+        4,
+        1,
+        "X",
+        "W",
+        10,
+        2
+      ],
+      [
+        "DEMO",
+        4,
+        2,
+        "Y",
+        "W",
+        10,
+        1
+      ]
+    ],
+    "openOrders": [
+      [
+        "DEMO",
+        "Y",
+        10,
+        3
+      ]
+    ]
+  },
+  {
+    "name": "best_bid",
+    "steps": [
+      {
+        "command": {
+          "ownerId": "a",
+          "requestId": "r1",
+          "symbol": "DEMO",
+          "orderId": "X",
+          "op": "Place",
+          "side": "Buy",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 2,
+          "priceTicks": 90
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 1,
+          "status": "Open",
+          "filledQty": 0,
+          "leavesQty": 2,
+          "cancelledQty": 0,
+          "expiredQty": 0
+        }
+      },
+      {
+        "command": {
+          "ownerId": "b",
+          "requestId": "r2",
+          "symbol": "DEMO",
+          "orderId": "Y",
+          "op": "Place",
+          "side": "Buy",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 2,
+          "priceTicks": 99
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 2,
+          "status": "Open",
+          "filledQty": 0,
+          "leavesQty": 2,
+          "cancelledQty": 0,
+          "expiredQty": 0
+        }
+      },
+      {
+        "command": {
+          "ownerId": "c",
+          "requestId": "r3",
+          "symbol": "DEMO",
+          "orderId": "Z",
+          "op": "Place",
+          "side": "Sell",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 3,
+          "priceTicks": 90
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 3,
+          "status": "Filled",
+          "filledQty": 3,
+          "leavesQty": 0,
+          "cancelledQty": 0,
+          "expiredQty": 0
+        }
+      }
+    ],
+    "newTrades": [
+      [
+        "DEMO",
+        3,
+        1,
+        "Y",
+        "Z",
+        99,
+        2
+      ],
+      [
+        "DEMO",
+        3,
+        2,
+        "X",
+        "Z",
+        90,
+        1
+      ]
+    ],
+    "openOrders": [
+      [
+        "DEMO",
+        "X",
+        90,
+        1
+      ]
+    ]
+  },
+  {
+    "name": "spread",
+    "steps": [
+      {
+        "command": {
+          "ownerId": "a",
+          "requestId": "r1",
+          "symbol": "DEMO",
+          "orderId": "X",
+          "op": "Place",
+          "side": "Buy",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 1,
+          "priceTicks": 98
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 1,
+          "status": "Open",
+          "filledQty": 0,
+          "leavesQty": 1,
+          "cancelledQty": 0,
+          "expiredQty": 0
+        }
+      },
+      {
+        "command": {
+          "ownerId": "b",
+          "requestId": "r2",
+          "symbol": "DEMO",
+          "orderId": "Y",
+          "op": "Place",
+          "side": "Sell",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 2,
+          "priceTicks": 99
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 2,
+          "status": "Open",
+          "filledQty": 0,
+          "leavesQty": 2,
+          "cancelledQty": 0,
+          "expiredQty": 0
+        }
+      }
+    ],
+    "newTrades": [],
+    "openOrders": [
+      [
+        "DEMO",
+        "X",
+        98,
+        1
+      ],
+      [
+        "DEMO",
+        "Y",
+        99,
+        2
+      ]
+    ]
+  },
+  {
+    "name": "empty_market",
+    "steps": [
+      {
+        "command": {
+          "ownerId": "a",
+          "requestId": "r1",
+          "symbol": "DEMO",
+          "orderId": "X",
+          "op": "Place",
+          "side": "Buy",
+          "kind": "Market",
+          "tif": "IOC",
+          "quantity": 7,
+          "priceTicks": null
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 1,
+          "status": "Expired",
+          "filledQty": 0,
+          "leavesQty": 0,
+          "cancelledQty": 0,
+          "expiredQty": 7
+        }
+      }
+    ],
+    "newTrades": [],
+    "openOrders": []
+  },
+  {
+    "name": "market_sell",
+    "steps": [
+      {
+        "command": {
+          "ownerId": "a",
+          "requestId": "r1",
+          "symbol": "DEMO",
+          "orderId": "X",
+          "op": "Place",
+          "side": "Buy",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 3,
+          "priceTicks": 15
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 1,
+          "status": "Open",
+          "filledQty": 0,
+          "leavesQty": 3,
+          "cancelledQty": 0,
+          "expiredQty": 0
+        }
+      },
+      {
+        "command": {
+          "ownerId": "b",
+          "requestId": "r2",
+          "symbol": "DEMO",
+          "orderId": "Y",
+          "op": "Place",
+          "side": "Sell",
+          "kind": "Market",
+          "tif": "IOC",
+          "quantity": 4,
+          "priceTicks": null
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 2,
+          "status": "Expired",
+          "filledQty": 3,
+          "leavesQty": 0,
+          "cancelledQty": 0,
+          "expiredQty": 1
+        }
+      }
+    ],
+    "newTrades": [
+      [
+        "DEMO",
+        2,
+        1,
+        "X",
+        "Y",
+        15,
+        3
+      ]
+    ],
+    "openOrders": []
+  },
+  {
+    "name": "limit_ioc",
+    "steps": [
+      {
+        "command": {
+          "ownerId": "a",
+          "requestId": "r1",
+          "symbol": "DEMO",
+          "orderId": "X",
+          "op": "Place",
+          "side": "Sell",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 3,
+          "priceTicks": 10
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 1,
+          "status": "Open",
+          "filledQty": 0,
+          "leavesQty": 3,
+          "cancelledQty": 0,
+          "expiredQty": 0
+        }
+      },
+      {
+        "command": {
+          "ownerId": "b",
+          "requestId": "r2",
+          "symbol": "DEMO",
+          "orderId": "Y",
+          "op": "Place",
+          "side": "Sell",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 2,
+          "priceTicks": 11
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 2,
+          "status": "Open",
+          "filledQty": 0,
+          "leavesQty": 2,
+          "cancelledQty": 0,
+          "expiredQty": 0
+        }
+      },
+      {
+        "command": {
+          "ownerId": "c",
+          "requestId": "r3",
+          "symbol": "DEMO",
+          "orderId": "Z",
+          "op": "Place",
+          "side": "Buy",
+          "kind": "Limit",
+          "tif": "IOC",
+          "quantity": 7,
+          "priceTicks": 10
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 3,
+          "status": "Expired",
+          "filledQty": 3,
+          "leavesQty": 0,
+          "cancelledQty": 0,
+          "expiredQty": 4
+        }
+      }
+    ],
+    "newTrades": [
+      [
+        "DEMO",
+        3,
+        1,
+        "X",
+        "Z",
+        10,
+        3
+      ]
+    ],
+    "openOrders": [
+      [
+        "DEMO",
+        "Y",
+        11,
+        2
+      ]
+    ]
+  },
+  {
+    "name": "stp_after_fill",
+    "steps": [
+      {
+        "command": {
+          "ownerId": "a",
+          "requestId": "r1",
+          "symbol": "DEMO",
+          "orderId": "X",
+          "op": "Place",
+          "side": "Sell",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 2,
+          "priceTicks": 8
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 1,
+          "status": "Open",
+          "filledQty": 0,
+          "leavesQty": 2,
+          "cancelledQty": 0,
+          "expiredQty": 0
+        }
+      },
+      {
+        "command": {
+          "ownerId": "b",
+          "requestId": "r2",
+          "symbol": "DEMO",
+          "orderId": "Y",
+          "op": "Place",
+          "side": "Sell",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 2,
+          "priceTicks": 9
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 2,
+          "status": "Open",
+          "filledQty": 0,
+          "leavesQty": 2,
+          "cancelledQty": 0,
+          "expiredQty": 0
+        }
+      },
+      {
+        "command": {
+          "ownerId": "c",
+          "requestId": "r3",
+          "symbol": "DEMO",
+          "orderId": "Z",
+          "op": "Place",
+          "side": "Sell",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 2,
+          "priceTicks": 10
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 3,
+          "status": "Open",
+          "filledQty": 0,
+          "leavesQty": 2,
+          "cancelledQty": 0,
+          "expiredQty": 0
+        }
+      },
+      {
+        "command": {
+          "ownerId": "b",
+          "requestId": "r4",
+          "symbol": "DEMO",
+          "orderId": "W",
+          "op": "Place",
+          "side": "Buy",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 6,
+          "priceTicks": 10
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 4,
+          "status": "Cancelled",
+          "filledQty": 2,
+          "leavesQty": 0,
+          "cancelledQty": 4,
+          "expiredQty": 0
+        }
+      }
+    ],
+    "newTrades": [
+      [
+        "DEMO",
+        4,
+        1,
+        "X",
+        "W",
+        8,
+        2
+      ]
+    ],
+    "openOrders": [
+      [
+        "DEMO",
+        "Y",
+        9,
+        2
+      ],
+      [
+        "DEMO",
+        "Z",
+        10,
+        2
+      ]
+    ]
+  },
+  {
+    "name": "self_non_cross",
+    "steps": [
+      {
+        "command": {
+          "ownerId": "a",
+          "requestId": "r1",
+          "symbol": "DEMO",
+          "orderId": "X",
+          "op": "Place",
+          "side": "Sell",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 1,
+          "priceTicks": 15
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 1,
+          "status": "Open",
+          "filledQty": 0,
+          "leavesQty": 1,
+          "cancelledQty": 0,
+          "expiredQty": 0
+        }
+      },
+      {
+        "command": {
+          "ownerId": "a",
+          "requestId": "r2",
+          "symbol": "DEMO",
+          "orderId": "Y",
+          "op": "Place",
+          "side": "Buy",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 1,
+          "priceTicks": 14
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 2,
+          "status": "Open",
+          "filledQty": 0,
+          "leavesQty": 1,
+          "cancelledQty": 0,
+          "expiredQty": 0
+        }
+      }
+    ],
+    "newTrades": [],
+    "openOrders": [
+      [
+        "DEMO",
+        "X",
+        15,
+        1
+      ],
+      [
+        "DEMO",
+        "Y",
+        14,
+        1
+      ]
+    ]
+  },
+  {
+    "name": "cancel_middle",
+    "steps": [
+      {
+        "command": {
+          "ownerId": "a",
+          "requestId": "r1",
+          "symbol": "DEMO",
+          "orderId": "X",
+          "op": "Place",
+          "side": "Buy",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 1,
+          "priceTicks": 20
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 1,
+          "status": "Open",
+          "filledQty": 0,
+          "leavesQty": 1,
+          "cancelledQty": 0,
+          "expiredQty": 0
+        }
+      },
+      {
+        "command": {
+          "ownerId": "b",
+          "requestId": "r2",
+          "symbol": "DEMO",
+          "orderId": "Y",
+          "op": "Place",
+          "side": "Buy",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 2,
+          "priceTicks": 20
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 2,
+          "status": "Open",
+          "filledQty": 0,
+          "leavesQty": 2,
+          "cancelledQty": 0,
+          "expiredQty": 0
+        }
+      },
+      {
+        "command": {
+          "ownerId": "c",
+          "requestId": "r3",
+          "symbol": "DEMO",
+          "orderId": "Z",
+          "op": "Place",
+          "side": "Buy",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 1,
+          "priceTicks": 20
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 3,
+          "status": "Open",
+          "filledQty": 0,
+          "leavesQty": 1,
+          "cancelledQty": 0,
+          "expiredQty": 0
+        }
+      },
+      {
+        "command": {
+          "ownerId": "b",
+          "requestId": "r4",
+          "symbol": "DEMO",
+          "orderId": "Y",
+          "op": "Cancel"
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 4,
+          "status": "Cancelled",
+          "filledQty": 0,
+          "leavesQty": 0,
+          "cancelledQty": 2,
+          "expiredQty": 0
+        }
+      },
+      {
+        "command": {
+          "ownerId": "d",
+          "requestId": "r5",
+          "symbol": "DEMO",
+          "orderId": "W",
+          "op": "Place",
+          "side": "Sell",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 2,
+          "priceTicks": 20
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 5,
+          "status": "Filled",
+          "filledQty": 2,
+          "leavesQty": 0,
+          "cancelledQty": 0,
+          "expiredQty": 0
+        }
+      }
+    ],
+    "newTrades": [
+      [
+        "DEMO",
+        5,
+        1,
+        "X",
+        "W",
+        20,
+        1
+      ],
+      [
+        "DEMO",
+        5,
+        2,
+        "Z",
+        "W",
+        20,
+        1
+      ]
+    ],
+    "openOrders": []
+  },
+  {
+    "name": "cancel_partial",
+    "steps": [
+      {
+        "command": {
+          "ownerId": "a",
+          "requestId": "r1",
+          "symbol": "DEMO",
+          "orderId": "X",
+          "op": "Place",
+          "side": "Buy",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 7,
+          "priceTicks": 20
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 1,
+          "status": "Open",
+          "filledQty": 0,
+          "leavesQty": 7,
+          "cancelledQty": 0,
+          "expiredQty": 0
+        }
+      },
+      {
+        "command": {
+          "ownerId": "b",
+          "requestId": "r2",
+          "symbol": "DEMO",
+          "orderId": "Y",
+          "op": "Place",
+          "side": "Sell",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 2,
+          "priceTicks": 20
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 2,
+          "status": "Filled",
+          "filledQty": 2,
+          "leavesQty": 0,
+          "cancelledQty": 0,
+          "expiredQty": 0
+        }
+      },
+      {
+        "command": {
+          "ownerId": "b",
+          "requestId": "r3",
+          "symbol": "DEMO",
+          "orderId": "X",
+          "op": "Cancel"
+        },
+        "expected": {
+          "resultCode": "OrderNotFound",
+          "commandSeq": 3
+        }
+      },
+      {
+        "command": {
+          "ownerId": "a",
+          "requestId": "r4",
+          "symbol": "DEMO",
+          "orderId": "X",
+          "op": "Cancel"
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 4,
+          "status": "Cancelled",
+          "filledQty": 2,
+          "leavesQty": 0,
+          "cancelledQty": 5,
+          "expiredQty": 0
+        }
+      },
+      {
+        "command": {
+          "ownerId": "a",
+          "requestId": "r5",
+          "symbol": "DEMO",
+          "orderId": "X",
+          "op": "Cancel"
+        },
+        "expected": {
+          "resultCode": "OrderClosed",
+          "commandSeq": 5
+        }
+      },
+      {
+        "command": {
+          "ownerId": "a",
+          "requestId": "r4",
+          "symbol": "DEMO",
+          "orderId": "X",
+          "op": "Cancel"
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 4,
+          "status": "Cancelled",
+          "filledQty": 2,
+          "leavesQty": 0,
+          "cancelledQty": 5,
+          "expiredQty": 0,
+          "replayed": true
+        }
+      }
+    ],
+    "newTrades": [
+      [
+        "DEMO",
+        2,
+        1,
+        "X",
+        "Y",
+        20,
+        2
+      ]
+    ],
+    "openOrders": []
+  },
+  {
+    "name": "retry_snapshot",
+    "steps": [
+      {
+        "command": {
+          "ownerId": "a",
+          "requestId": "r1",
+          "symbol": "DEMO",
+          "orderId": "X",
+          "op": "Place",
+          "side": "Buy",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 5,
+          "priceTicks": 10
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 1,
+          "status": "Open",
+          "filledQty": 0,
+          "leavesQty": 5,
+          "cancelledQty": 0,
+          "expiredQty": 0
+        }
+      },
+      {
+        "command": {
+          "ownerId": "b",
+          "requestId": "r2",
+          "symbol": "DEMO",
+          "orderId": "Y",
+          "op": "Place",
+          "side": "Sell",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 2,
+          "priceTicks": 10
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 2,
+          "status": "Filled",
+          "filledQty": 2,
+          "leavesQty": 0,
+          "cancelledQty": 0,
+          "expiredQty": 0
+        }
+      },
+      {
+        "command": {
+          "ownerId": "a",
+          "requestId": "r1",
+          "symbol": "DEMO",
+          "orderId": "X",
+          "op": "Place",
+          "side": "Buy",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 5,
+          "priceTicks": 10
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 1,
+          "status": "Open",
+          "filledQty": 0,
+          "leavesQty": 5,
+          "cancelledQty": 0,
+          "expiredQty": 0,
+          "replayed": true
+        }
+      },
+      {
+        "command": {
+          "ownerId": "a",
+          "requestId": "r1",
+          "symbol": "DEMO",
+          "orderId": "X",
+          "op": "Place",
+          "side": "Buy",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 6,
+          "priceTicks": 10
+        },
+        "expected": {
+          "resultCode": "IdempotencyConflict",
+          "commandSeq": null
+        }
+      },
+      {
+        "command": {
+          "ownerId": "a",
+          "requestId": "r1",
+          "symbol": "DEMO",
+          "orderId": "X",
+          "op": "Cancel"
+        },
+        "expected": {
+          "resultCode": "IdempotencyConflict",
+          "commandSeq": null
+        }
+      }
+    ],
+    "newTrades": [
+      [
+        "DEMO",
+        2,
+        1,
+        "X",
+        "Y",
+        10,
+        2
+      ]
+    ],
+    "openOrders": [
+      [
+        "DEMO",
+        "X",
+        10,
+        3
+      ]
+    ]
+  },
+  {
+    "name": "invalid",
+    "steps": [
+      {
+        "command": {
+          "ownerId": "a",
+          "requestId": "r1",
+          "symbol": "DEMO",
+          "orderId": "X",
+          "op": "Place",
+          "side": "Buy",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 0,
+          "priceTicks": 1
+        },
+        "expected": {
+          "resultCode": "InvalidQuantity",
+          "commandSeq": 1
+        }
+      },
+      {
+        "command": {
+          "ownerId": "a",
+          "requestId": "r2",
+          "symbol": "DEMO",
+          "orderId": "X",
+          "op": "Place",
+          "side": "Buy",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 1,
+          "priceTicks": 0
+        },
+        "expected": {
+          "resultCode": "InvalidPrice",
+          "commandSeq": 2
+        }
+      },
+      {
+        "command": {
+          "ownerId": "a",
+          "requestId": "r3",
+          "symbol": "DEMO",
+          "orderId": "X",
+          "op": "Place",
+          "side": "Buy",
+          "kind": "Market",
+          "tif": "GTC",
+          "quantity": 1,
+          "priceTicks": null
+        },
+        "expected": {
+          "resultCode": "InvalidTimeInForce",
+          "commandSeq": 3
+        }
+      },
+      {
+        "command": {
+          "ownerId": "a",
+          "requestId": "r4",
+          "symbol": "DEMO",
+          "orderId": "X",
+          "op": "Place",
+          "side": "Buy",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 1000001,
+          "priceTicks": 3
+        },
+        "expected": {
+          "resultCode": "InvalidQuantity",
+          "commandSeq": 4
+        }
+      },
+      {
+        "command": {
+          "ownerId": "a",
+          "requestId": "r5",
+          "symbol": "DEMO",
+          "orderId": "X",
+          "op": "Place",
+          "side": "Buy",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 1,
+          "priceTicks": 1000000001
+        },
+        "expected": {
+          "resultCode": "InvalidPrice",
+          "commandSeq": 5
+        }
+      },
+      {
+        "command": {
+          "ownerId": "a",
+          "requestId": "r6",
+          "symbol": "DEMO",
+          "orderId": "X",
+          "op": "Place",
+          "side": "Buy",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 1,
+          "priceTicks": 1
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 6,
+          "status": "Open",
+          "filledQty": 0,
+          "leavesQty": 1,
+          "cancelledQty": 0,
+          "expiredQty": 0
+        }
+      }
+    ],
+    "newTrades": [],
+    "openOrders": [
+      [
+        "DEMO",
+        "X",
+        1,
+        1
+      ]
+    ]
+  },
+  {
+    "name": "id_reuse",
+    "steps": [
+      {
+        "command": {
+          "ownerId": "a",
+          "requestId": "r1",
+          "symbol": "DEMO",
+          "orderId": "X",
+          "op": "Place",
+          "side": "Sell",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 1,
+          "priceTicks": 9
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 1,
+          "status": "Open",
+          "filledQty": 0,
+          "leavesQty": 1,
+          "cancelledQty": 0,
+          "expiredQty": 0
+        }
+      },
+      {
+        "command": {
+          "ownerId": "a",
+          "requestId": "r2",
+          "symbol": "DEMO",
+          "orderId": "X",
+          "op": "Cancel"
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 2,
+          "status": "Cancelled",
+          "filledQty": 0,
+          "leavesQty": 0,
+          "cancelledQty": 1,
+          "expiredQty": 0
+        }
+      },
+      {
+        "command": {
+          "ownerId": "b",
+          "requestId": "r3",
+          "symbol": "DEMO",
+          "orderId": "X",
+          "op": "Place",
+          "side": "Sell",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 1,
+          "priceTicks": 9
+        },
+        "expected": {
+          "resultCode": "DuplicateOrderId",
+          "commandSeq": 3
+        }
+      },
+      {
+        "command": {
+          "ownerId": "a",
+          "requestId": "r4",
+          "symbol": "DEMO",
+          "orderId": "Y",
+          "op": "Cancel"
+        },
+        "expected": {
+          "resultCode": "OrderNotFound",
+          "commandSeq": 4
+        }
+      }
+    ],
+    "newTrades": [],
+    "openOrders": []
+  },
+  {
+    "name": "isolated_symbols",
+    "steps": [
+      {
+        "command": {
+          "ownerId": "a",
+          "requestId": "r1",
+          "symbol": "DEMO",
+          "orderId": "X",
+          "op": "Place",
+          "side": "Sell",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 2,
+          "priceTicks": 10
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 1,
+          "status": "Open",
+          "filledQty": 0,
+          "leavesQty": 2,
+          "cancelledQty": 0,
+          "expiredQty": 0
+        }
+      },
+      {
+        "command": {
+          "ownerId": "a",
+          "requestId": "r1",
+          "symbol": "ALT",
+          "orderId": "X",
+          "op": "Place",
+          "side": "Buy",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 3,
+          "priceTicks": 11
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 1,
+          "status": "Open",
+          "filledQty": 0,
+          "leavesQty": 3,
+          "cancelledQty": 0,
+          "expiredQty": 0
+        }
+      },
+      {
+        "command": {
+          "ownerId": "b",
+          "requestId": "r1",
+          "symbol": "DEMO",
+          "orderId": "Y",
+          "op": "Place",
+          "side": "Buy",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 1,
+          "priceTicks": 10
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 2,
+          "status": "Filled",
+          "filledQty": 1,
+          "leavesQty": 0,
+          "cancelledQty": 0,
+          "expiredQty": 0
+        }
+      }
+    ],
+    "newTrades": [
+      [
+        "DEMO",
+        2,
+        1,
+        "X",
+        "Y",
+        10,
+        1
+      ]
+    ],
+    "openOrders": [
+      [
+        "DEMO",
+        "X",
+        10,
+        1
+      ],
+      [
+        "ALT",
+        "X",
+        11,
+        3
+      ]
+    ]
+  },
+  {
+    "name": "max_values",
+    "steps": [
+      {
+        "command": {
+          "ownerId": "a",
+          "requestId": "r1",
+          "symbol": "DEMO",
+          "orderId": "X",
+          "op": "Place",
+          "side": "Sell",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 1000000,
+          "priceTicks": 1000000000
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 1,
+          "status": "Open",
+          "filledQty": 0,
+          "leavesQty": 1000000,
+          "cancelledQty": 0,
+          "expiredQty": 0
+        }
+      },
+      {
+        "command": {
+          "ownerId": "b",
+          "requestId": "r2",
+          "symbol": "DEMO",
+          "orderId": "Y",
+          "op": "Place",
+          "side": "Buy",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 1000000,
+          "priceTicks": 1000000000
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 2,
+          "status": "Filled",
+          "filledQty": 1000000,
+          "leavesQty": 0,
+          "cancelledQty": 0,
+          "expiredQty": 0
+        }
+      }
+    ],
+    "newTrades": [
+      [
+        "DEMO",
+        2,
+        1,
+        "X",
+        "Y",
+        1000000000,
+        1000000
+      ]
+    ],
+    "openOrders": []
+  },
+  {
+    "name": "reject_retry",
+    "steps": [
+      {
+        "command": {
+          "ownerId": "a",
+          "requestId": "r1",
+          "symbol": "DEMO",
+          "orderId": "X",
+          "op": "Cancel"
+        },
+        "expected": {
+          "resultCode": "OrderNotFound",
+          "commandSeq": 1
+        }
+      },
+      {
+        "command": {
+          "ownerId": "a",
+          "requestId": "r2",
+          "symbol": "DEMO",
+          "orderId": "X",
+          "op": "Place",
+          "side": "Buy",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 3,
+          "priceTicks": 9
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 2,
+          "status": "Open",
+          "filledQty": 0,
+          "leavesQty": 3,
+          "cancelledQty": 0,
+          "expiredQty": 0
+        }
+      },
+      {
+        "command": {
+          "ownerId": "a",
+          "requestId": "r1",
+          "symbol": "DEMO",
+          "orderId": "X",
+          "op": "Cancel"
+        },
+        "expected": {
+          "resultCode": "OrderNotFound",
+          "commandSeq": 1,
+          "replayed": true
+        }
+      }
+    ],
+    "newTrades": [],
+    "openOrders": [
+      [
+        "DEMO",
+        "X",
+        9,
+        3
+      ]
+    ]
+  },
+  {
+    "name": "market_exact",
+    "steps": [
+      {
+        "command": {
+          "ownerId": "a",
+          "requestId": "r1",
+          "symbol": "DEMO",
+          "orderId": "X",
+          "op": "Place",
+          "side": "Sell",
+          "kind": "Limit",
+          "tif": "GTC",
+          "quantity": 2,
+          "priceTicks": 12
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 1,
+          "status": "Open",
+          "filledQty": 0,
+          "leavesQty": 2,
+          "cancelledQty": 0,
+          "expiredQty": 0
+        }
+      },
+      {
+        "command": {
+          "ownerId": "b",
+          "requestId": "r2",
+          "symbol": "DEMO",
+          "orderId": "Y",
+          "op": "Place",
+          "side": "Buy",
+          "kind": "Market",
+          "tif": "IOC",
+          "quantity": 2,
+          "priceTicks": null
+        },
+        "expected": {
+          "resultCode": "Accepted",
+          "commandSeq": 2,
+          "status": "Filled",
+          "filledQty": 2,
+          "leavesQty": 0,
+          "cancelledQty": 0,
+          "expiredQty": 0
+        }
+      }
+    ],
+    "newTrades": [
+      [
+        "DEMO",
+        2,
+        1,
+        "X",
+        "Y",
+        12,
+        2
+      ]
+    ],
+    "openOrders": []
+  }
+]

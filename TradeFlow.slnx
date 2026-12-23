@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/TradeFlow.Core/TradeFlow.Core.csproj" />
+  <Project Path="tests/TradeFlow.Core.Tests/TradeFlow.Core.Tests.csproj" />
+</Solution>
