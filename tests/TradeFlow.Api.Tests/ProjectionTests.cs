@@ -16,7 +16,7 @@ public sealed class ProjectionTests
             {
                 symbol = "ALT", seq, bids = Array.Empty<Level>(), asks = Array.Empty<Level>(), trades = Array.Empty<Fill>()
             });
-            db.Change($"""
+            db.Change($$"""
                 INSERT dbo.Commands VALUES('ALT',{{seq}},'a','r{{seq}}','{}','{}','trace',1);
                 INSERT dbo.Outbox(Symbol,Seq,Payload) VALUES('ALT',{{seq}},'{{body}}');
                 """);
