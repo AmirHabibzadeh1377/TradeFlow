@@ -89,6 +89,8 @@ public sealed class HttpTests : IAsyncLifetime
         JsonElement book = Read(await Send("DEMO/book"));
         Assert.Equal(2, book.GetProperty("asOfSeq").GetInt64());
         Assert.Equal(2, book.GetProperty("asks")[0].GetProperty("quantity").GetInt64());
+        Assert.Contains("InvalidFormat", await Send("DEMO/orders/bad!", 400, "a"));
+        Assert.Contains("InvalidFormat", await Send("DEMO/orders/bad!/cancel", 400, "a", "bad"));
         string maker = await Send("DEMO/orders/S", 200, "a");
         Assert.Contains("PartiallyFilled", maker);
         Assert.Contains("DEMO:2:1", maker);

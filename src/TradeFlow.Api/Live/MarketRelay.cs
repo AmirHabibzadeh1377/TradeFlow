@@ -87,7 +87,8 @@ internal sealed class MarketRelay(LiveSettings settings, ProjectionStore store, 
                 }
                 // Other failures close the channel, so RabbitMQ requeues the unacknowledged message.
             }
-            if (head == null && delivery == null) await Task.Delay(200, token);
+            if (head == null && delivery == null && !await store.RepairTail(symbol, token))
+                await Task.Delay(200, token);
         }
     }
 

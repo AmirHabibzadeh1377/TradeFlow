@@ -131,7 +131,10 @@ class Dashboard implements OnDestroy {
     orders.onreconnecting(() => { if (id === this.epoch) this.personalOnline.set(false); });
     const resume = () => { if (id === this.epoch) void this.refresh(); };
     orders.onreconnected(resume);
-    orders.onclose(retry);
+    orders.onclose(() => {
+      if (id === this.epoch) this.personalOnline.set(false);
+      retry();
+    });
     void orders.start().then(resume).catch(retry);
   }
 
@@ -191,7 +194,8 @@ class Dashboard implements OnDestroy {
         headers:{...this.auth,'Idempotency-Key':command.key,'Content-Type':'application/json'}
       });
       const result = await response.json();
-      if (response.status >= 500 || (response.ok && !result.order)) throw Error('Missing receipt');
+      // SessionLimit is returned only after looking up this key in durable storage.
+      if ((response.status >= 500 && !(response.status === 503 && result.code === 'SessionLimit')) || (response.ok && !result.order)) throw Error('Missing receipt');
       this.failed.set(!response.ok);
       this.message.set(response.ok ? (command.cancel ? 'مانده لغو شد' : 'سفارش ثبت شد') + ' · ' +
         statuses[result.order.status] + ' · #' + result.commandSeq : errors[result.code] || 'درخواست رد شد');

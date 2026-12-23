@@ -6,6 +6,7 @@ export function marketFeed(connection, symbol, snapshot, render, stale) {
     if (frame.seq <= state.seq) return;
     if (frame.seq !== state.seq + 1) {
       pending.push(frame);
+      stale(Error("Market sequence gap"));
       void sync(false);
       return;
     }
@@ -25,10 +26,13 @@ export function marketFeed(connection, symbol, snapshot, render, stale) {
       if (id !== generation) return;
       if (fresh.symbol !== symbol || (state && fresh.seq < state.seq))
         throw Error("Stale snapshot");
+      pending.sort((a, b) => a.seq - b.seq);
+      const next = pending.find(frame => frame.seq > fresh.seq);
+      if (next && next.seq > fresh.seq + 1) throw Error("Snapshot behind market");
       state = fresh;
       render(state);
       syncing = false;
-      const buffered = pending.sort((a, b) => a.seq - b.seq);
+      const buffered = pending;
       pending = [];
       for (const frame of buffered) {
         if (syncing) pending.push(frame);
@@ -64,7 +68,7 @@ export function marketFeed(connection, symbol, snapshot, render, stale) {
     if (!closed) stale(error);
   });
   return {
-    async start() { await connection.start(); await sync(true); },
+    async start() { await connection.start(); if (!closed) await sync(true); },
     async stop() {
       closed = true;
       generation++;

@@ -48,8 +48,10 @@ internal sealed class SqlJournal(string settings, string symbol, int interval,
         {
             if (rows.GetInt32(2) != 1) throw new InvalidDataException("Unknown snapshot format");
             state = JsonSerializer.Deserialize<Snapshot>(rows.GetString(3))!;
-            if (state.Seq != checkpoint || state.Orders.Any(pair => pair.Value.Order.Source.Symbol != symbol ||
-                pair.Key != pair.Value.Order.Source.OrderId || pair.Value.AcceptedSeq > checkpoint))
+            if (state.Seq != checkpoint ||
+                state.Orders.Values.Select(e => e.AcceptedSeq).Distinct().Count() != state.Orders.Count ||
+                state.Orders.Any(pair => pair.Value.Order.Source.Symbol != symbol ||
+                pair.Key != pair.Value.Order.Source.OrderId || pair.Value.AcceptedSeq <= 0 || pair.Value.AcceptedSeq > checkpoint))
                 throw new InvalidDataException("Invalid checkpoint");
             engine.Restore(symbol, checkpoint, state.Orders.Values.OrderBy(e => e.AcceptedSeq).Select(e => e.Order));
         }

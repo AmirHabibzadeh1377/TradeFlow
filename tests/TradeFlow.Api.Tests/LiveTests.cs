@@ -138,6 +138,9 @@ public sealed class LiveTests : IAsyncLifetime
         Assert.True(await cache.KeyExistsAsync(key));
         Assert.Equal(10, book.GetProperty("asks").GetArrayLength());
         Assert.Equal(4, book.GetProperty("asks")[0].GetProperty("quantity").GetInt32());
+        await cache.StringSetAsync(key, """{"Symbol":"DEMO","Seq":13,"Bids":[],"Asks":[null]}""");
+        book = await client.GetFromJsonAsync<JsonElement>("book");
+        Assert.Equal(10, book.GetProperty("asks").GetArrayLength());
         Assert.Equal(11, (await client.GetFromJsonAsync<JsonElement>("book?depth=50")).GetProperty("asks").GetArrayLength());
         Assert.Equal(13, (await client.GetFromJsonAsync<JsonElement>("snapshot")).GetProperty("seq").GetInt64());
     }

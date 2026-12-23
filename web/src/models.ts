@@ -14,6 +14,7 @@ export const statuses: Record<string,string> = {
   Open:'در صف', PartiallyFilled:'اجرای جزئی', Filled:'تکمیل شده', Cancelled:'لغو شده', Expired:'منقضی'
 };
 export const errors: Record<string,string> = {
+  SessionLimit:'ظرفیت این نماد تکمیل شده است. نماد دیگری انتخاب کنید.',
   OrderNotFound:'سفارش پیدا نشد', OrderClosed:'سفارش قبلاً بسته شده است',
   DuplicateOrderId:'شناسهٔ سفارش تکراری است', IdempotencyConflict:'این کلید به درخواست دیگری تعلق دارد',
   InvalidQuantity:'تعداد نامعتبر است', InvalidPrice:'قیمت نامعتبر است', InvalidFormat:'اطلاعات سفارش را بررسی کنید',

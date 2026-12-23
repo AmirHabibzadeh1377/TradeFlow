@@ -189,3 +189,14 @@ test('validation, IOC expiry, self-trade prevention and role isolation',async({p
   await page.getByLabel('حساب آزمایشی').selectOption('');
   await expect(page.locator('.ticket,.history')).toHaveCount(0);
 });
+
+test('definitive session limit releases the form',async({page})=>{
+  await open(page,'a');
+  await page.route('**/DEMO/orders', route => route.fulfill({status:503,json:{code:'SessionLimit'}}));
+  await page.getByLabel('قیمت',{exact:true}).fill('100');
+  await page.getByLabel('تعداد',{exact:true}).fill('2');
+  await page.locator('.submit').click();
+  await expect(page.locator('.feedback')).toContainText('ظرفیت');
+  await expect(page.getByLabel('نماد بازار')).toBeEnabled();
+  await expect(page.locator('.submit')).toBeEnabled();
+});

@@ -32,6 +32,10 @@ public sealed class ProjectionTests
         Assert.Equal(0, (await store.Read("DEMO", default)).Frame.Seq);
         Assert.Equal(0, db.Count("Inbox"));
         db.Change("ALTER TABLE dbo.Inbox DROP CONSTRAINT InjectFailure");
+        Assert.False(await store.RepairTail("DEMO", default));
+        await store.Mark("DEMO", 1, true, default);
+        Assert.True(await store.RepairTail("DEMO", default));
+        Assert.False(await store.RepairTail("DEMO", default));
         await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => store.Apply("DEMO", 1, head.Payload, default)));
         Assert.Equal(1, (await store.Read("DEMO", default)).Frame.Seq);
         Assert.Equal(1, db.Count("Inbox"));

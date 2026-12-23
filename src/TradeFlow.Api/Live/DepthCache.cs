@@ -34,6 +34,19 @@ internal sealed class DepthCache(LiveSettings settings, ILogger<DepthCache> log)
         return connection.IsConnected ? connection.GetDatabase() : null;
     }
 
+    private static bool Valid(Level[]? levels, bool bids)
+    {
+        if (levels == null || levels.Length > 10) return false;
+        for (int i = 0; i < levels.Length; i++)
+        {
+            if (levels[i] is not { PriceTicks: > 0, Quantity: > 0 }) return false;
+            if (i == 0) continue;
+            int order = levels[i].PriceTicks.CompareTo(levels[i - 1].PriceTicks);
+            if (order != (bids ? -1 : 1)) return false;
+        }
+        return true;
+    }
+
     public async Task<Depth?> Get(string symbol, long seq)
     {
         try
@@ -42,7 +55,8 @@ internal sealed class DepthCache(LiveSettings settings, ILogger<DepthCache> log)
             RedisValue data = await db.StringGetAsync(settings.Key(symbol, seq));
             if (data.IsNull) return null;
             Depth? depth = JsonSerializer.Deserialize<Depth>(data.ToString());
-            if (depth?.Symbol == symbol && depth.Seq == seq && depth.Bids != null && depth.Asks != null)
+            if (depth?.Symbol == symbol && depth.Seq == seq && Valid(depth.Bids, true) && Valid(depth.Asks, false)
+                && (depth.Bids.Length == 0 || depth.Asks.Length == 0 || depth.Bids[0].PriceTicks < depth.Asks[0].PriceTicks))
                 return depth;
         }
         catch (Exception ex) when (ex is RedisException or TimeoutException or JsonException)

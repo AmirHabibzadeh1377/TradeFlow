@@ -152,9 +152,16 @@ public sealed class PersistenceTests : IDisposable
     [Theory]
     [InlineData("UPDATE dbo.Snapshots SET FormatVersion=2")]
     [InlineData("UPDATE dbo.Snapshots SET Payload=N'{}'")]
+    [InlineData("UPDATE dbo.Snapshots SET Payload=JSON_MODIFY(Payload,'$.Orders.S.Order.Notional',-1) WHERE Seq=2; UPDATE dbo.Snapshots SET PayloadHash=HASHBYTES('SHA2_256',Payload)")]
+    [InlineData("DELETE FROM dbo.Executions")]
+    [InlineData("DELETE FROM dbo.Outbox")]
     public async Task InvalidCheckpointDisablesOnlyAffectedSymbol(string change)
     {
-        await using (Market market = Start(1)) await Run(market, sell);
+        await using (Market market = Start(1))
+        {
+            await Run(market, sell);
+            await Run(market, buy);
+        }
         db.Change(change);
         await using Market broken = Start();
         await using Market healthy = Start(symbol: "ALT");

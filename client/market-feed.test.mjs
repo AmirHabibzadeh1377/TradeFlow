@@ -33,3 +33,24 @@ test("join before snapshot, buffer, deduplicate, repair a gap and rejoin", async
   assert.deepEqual(events.map(x => x[0]), ["Join","snapshot","snapshot","Join","snapshot"]);
   await feed.stop();
 });
+
+test("lagging snapshot backs off without rendering a gap", async () => {
+  const hub = {
+    start() {}, stop() {}, off() {}, invoke() {},
+    on(_, cb) { this.send = cb; }, onreconnecting() {}, onreconnected() {}, onclose() {}
+  };
+  let reads = 0, stale = false;
+  const seen = [];
+  const feed = marketFeed(hub, "ALT", async symbol => {
+    reads++;
+    return {symbol, seq:reads > 2 ? 5 : 1, trades:[]};
+  }, frame => seen.push(frame.seq), () => { stale = true; });
+  try {
+    await feed.start();
+    hub.send({symbol:"ALT", seq:5, trades:[]});
+    assert.ok(stale);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(reads, 2);
+    assert.deepEqual(seen, [1]);
+  } finally { await feed.stop(); }
+});

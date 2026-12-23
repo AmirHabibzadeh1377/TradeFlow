@@ -15,6 +15,14 @@ SELECT TOP(1) @checkpoint=Seq FROM dbo.Snapshots WHERE Symbol=@symbol ORDER BY S
 IF EXISTS(SELECT 1 FROM dbo.Snapshots WHERE Symbol=@symbol AND Seq=@checkpoint
     AND PayloadHash<>HASHBYTES('SHA2_256',Payload))
     THROW 51008, 'Corrupt checkpoint', 1;
+-- Version 1 receipts serialize these fields in declaration order. Identifiers are ASCII.
+IF EXISTS (SELECT 1 FROM dbo.Commands c WHERE c.Symbol=@symbol AND c.Seq<=@checkpoint
+    AND ISNULL(JSON_QUERY(c.ReceiptJson,'$.Executions'),N'') COLLATE Latin1_General_100_BIN2 <>
+    COALESCE((SELECT e.Symbol,e.Seq AS CommandSeq,e.FillIndex,e.MakerOrderId,e.TakerOrderId,e.PriceTicks,e.Quantity
+        FROM dbo.Executions e WHERE e.Symbol=c.Symbol AND e.Seq=c.Seq ORDER BY FillIndex FOR JSON PATH),N'[]'))
+    THROW 51009, 'Checkpoint execution mismatch', 1;
+IF (SELECT COUNT_BIG(*) FROM dbo.Outbox WHERE Symbol=@symbol)<>@last
+    THROW 51010, 'Missing outbox history', 1;
 SELECT @last,@checkpoint,FormatVersion,Payload
 FROM (VALUES(1)) dummy(n) LEFT JOIN dbo.Snapshots ON Symbol=@symbol AND Seq=@checkpoint;
 

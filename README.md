@@ -10,7 +10,7 @@ All instruments and identities are synthetic. No broker account or money is invo
 
 ## Quick start
 
-Use a clean checkout on an x64 machine with Git, PowerShell 7.2+, Node 24 with
+Use a clean checkout on an x64 machine with Git, PowerShell 7.2+, Node 24.15+ (24.x) with
 npm, .NET 10 SDK and Docker Compose v2+ running Linux containers. The stack
 uses SQL Server 2022 Developer for development and testing. Running it sets
 ACCEPT_EULA=Y for that container. Review the [SQL Server license](https://go.microsoft.com/fwlink/?linkid=857698) first.
@@ -79,7 +79,7 @@ The following is an alternative to the full stack. First stop the containerized
 app to free port 5080. The native API uses a separate LocalDB database.
 
 Install the .NET 10 SDK and SQL Server LocalDB (tested with SQL Server 2025).
-The full suite also uses Docker Compose for RabbitMQ and Redis, Node 24 and npm.
+The full suite also uses Docker Compose for RabbitMQ and Redis, Node 24.15+ (24.x) and npm.
 Browser tests use Windows, Chrome, sqlcmd and the default LocalDB instance. For another SQL Server see the configuration below.
 From the repository root:
 
@@ -179,7 +179,8 @@ There is no automatic fallback to an empty book.
    queue while the worker reconnects, rebuilds state and checks the stored key.
    A missing receipt returns 503 WriteNotCommitted. Retry with the same key.
 4. Every 1,000 sequenced commands the same transaction stores a versioned checkpoint.
-   Recovery checks integrity and restores FIFO by acceptance sequence, then replays
+   Recovery checks retained outbox coverage and compares checkpoint-era fills with
+   their receipts. It restores FIFO by acceptance sequence, then replays
    subsequent commands and checks receipts and fills. Without a checkpoint it starts
    at sequence 1. Replay never appends events or outbox rows.
 
@@ -220,9 +221,11 @@ stable. `Live__Enabled=false` pauses delivery while writes accumulate.
   the market-v1 Inbox key in a single transaction before acknowledging RabbitMQ.
   A sequence gap is filled in order using retained outbox rows. Keep this history
   until a retention and rebuild policy is in place.
+* On an empty broker queue the consumer checks for a confirmed but unapplied
+  next frame and repairs it from SQL. This works even without another order.
 * MarketViews stores the top ten levels and up to 100 newest fills. Redis caches
-  depth only, keyed by namespace, symbol and sequence for two minutes. A miss
-  reads SQL and repairs the cache. For deeper books or projection lag HTTP uses
+  depth only, keyed by namespace, symbol and sequence for two minutes. Missing, unordered, crossed or malformed depth
+  triggers a read from SQL and repairs the cache. For deeper books or projection lag HTTP uses
   the committed in-process snapshot to preserve read-after-write behavior.
 * Pending notifications survive restart. A crash between broadcast and marking
   Notified can repeat a frame. Deduplicate public frames by symbol and sequence,

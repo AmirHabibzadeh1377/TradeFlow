@@ -44,7 +44,7 @@ public sealed class TradeEngine
         Valid(command.RequestId) && Valid(command.OrderId) &&
         (command is not PlaceOrder p || (Enum.IsDefined(p.Kind) && Enum.IsDefined(p.Side) && Enum.IsDefined(p.Tif)));
 
-    private static bool Valid(string value) => value is { Length: >= 1 and <= 64 } &&
+    internal static bool Valid(string value) => value is { Length: >= 1 and <= 64 } &&
         value.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
 
     private static Outcome Error(ResultCode code) => new(new(code, null, null, [], []));

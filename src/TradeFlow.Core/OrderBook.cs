@@ -127,6 +127,13 @@ internal sealed class OrderBook
         sequence = seq;
         foreach (OrderSnapshot order in byPriority)
         {
+            if (!TradeEngine.WellFormed(order.Source) || Validate(order.Source) != Accepted ||
+                order.LeavesQty < 0 || order.CancelledQty < 0 || order.ExpiredQty < 0 ||
+                order.FilledQty is < 0 or > 1_000_000 ||
+                order.Notional < order.FilledQty || order.Notional > order.FilledQty * 1_000_000_000L ||
+                (order.LeavesQty > 0 && (order.Source.Tif != TimeInForce.GTC ||
+                    order.CancelledQty != 0 || order.ExpiredQty != 0)))
+                throw new InvalidDataException("Invalid restored order");
             history.Add(order.Source.OrderId, order);
             if (order.LeavesQty > 0) Rest(order);
         }
@@ -154,7 +161,7 @@ internal sealed class OrderBook
             }
         }
         if (index.Count != count || history.Values.Any(o =>
-            o.Source.Quantity != o.LeavesQty + o.FilledQty + o.CancelledQty + o.ExpiredQty ||
+            o.Source.Quantity != (decimal)o.LeavesQty + o.FilledQty + o.CancelledQty + o.ExpiredQty ||
             (o.LeavesQty > 0) != index.ContainsKey(o.Source.OrderId)))
             throw new InvalidOperationException("Invalid order accounting");
     }

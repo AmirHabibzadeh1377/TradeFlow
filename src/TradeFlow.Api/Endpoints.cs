@@ -43,6 +43,7 @@ internal static class Endpoints
 
     private static async Task<IResult> Write(HttpContext ctx, Command command)
     {
+        if (!TradeEngine.WellFormed(command)) return Error(ctx, 400, "InvalidFormat");
         Task<Decision>? pending = MarketFor(ctx).Submit(command, ctx.TraceIdentifier);
         if (pending == null)
         {
@@ -78,6 +79,7 @@ internal static class Endpoints
 
     internal static IResult One(HttpContext ctx, string id)
     {
+        if (!TradeEngine.Valid(id)) return Error(ctx, 400, "InvalidFormat");
         Entry? entry = MarketFor(ctx).Current.Orders.GetValueOrDefault(id);
         return entry?.Order.Source.OwnerId == Actor(ctx)
             ? Results.Ok(Personal(entry)) : Error(ctx, 404, "OrderNotFound");

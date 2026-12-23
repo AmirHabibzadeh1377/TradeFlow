@@ -35,6 +35,23 @@ internal sealed class ProjectionStore(LiveSettings settings)
             return await row.ReadAsync(token) ? new(row.GetInt64(0), row.GetString(1)) : null;
         }, token);
 
+    // A confirmed message may disappear with a broker volume before the consumer commits.
+    public async Task<bool> RepairTail(string symbol, CancellationToken token)
+    {
+        Pending? missing = await Query<Pending?>(symbol, """
+            SELECT o.Seq,o.Payload FROM dbo.MarketViews v
+            JOIN dbo.Outbox o ON o.Symbol=v.Symbol AND o.Seq=v.Seq+1
+            WHERE v.Symbol=@symbol AND o.Sent=1
+            """, async cmd =>
+        {
+            using SqlDataReader row = await cmd.ExecuteReaderAsync(token);
+            return await row.ReadAsync(token) ? new(row.GetInt64(0), row.GetString(1)) : null;
+        }, token);
+        if (missing == null) return false;
+        await Apply(symbol, missing.Seq, missing.Payload, token);
+        return true;
+    }
+
     public Task Mark(string symbol, long seq, bool sent, CancellationToken token) =>
         Query(symbol, """
             UPDATE dbo.Outbox SET Sent=@sent,Attempts=Attempts+1,
