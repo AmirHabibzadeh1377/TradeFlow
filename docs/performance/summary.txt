@@ -1,0 +1,43 @@
+// * Summary *
+
+BenchmarkDotNet v0.15.8, Windows 11 (10.0.26300.10253)
+13th Gen Intel Core i7-1355U 1.70GHz, 1 CPU, 12 logical and 10 physical cores
+.NET SDK 10.0.103
+  [Host]     : .NET 10.0.3 (10.0.3, 10.0.326.7603), X64 RyuJIT x86-64-v3
+  Job-JBXBYV : .NET 10.0.3 (10.0.3, 10.0.326.7603), X64 RyuJIT x86-64-v3
+
+Affinity=000000010000  EnvironmentVariables=DOTNET_TieredCompilation=0,DOTNET_GCgen0size=10000000  Concurrent=False
+Server=False  InvocationCount=1  IterationCount=30
+LaunchCount=1  UnrollFactor=1  WarmupCount=6
+
+| Method            | Mean       | Error     | StdDev    | Gen0   | Allocated |
+|------------------ |-----------:|----------:|----------:|-------:|----------:|
+| RestLimit         |   1.995 us | 0.1341 us | 0.1966 us | 0.0102 |    1288 B |
+| FillOne           |   2.313 us | 0.0759 us | 0.1113 us | 0.0102 |    1016 B |
+| Sweep100          | 150.338 us | 2.9469 us | 4.1312 us | 0.5580 |   52585 B |
+| CancelMiddle10000 |   1.907 us | 0.0810 us | 0.1187 us | 0.0063 |     756 B |
+
+// * Hints *
+Outliers
+  EngineBenchmarks.RestLimit: Affinity=000000010000, EnvironmentVariables=DOTNET_TieredCompilation=0,DOTNET_GCgen0size=10000000, Concurrent=False, Server=False, InvocationCount=1, IterationCount=30, LaunchCount=1, UnrollFactor=1, WarmupCount=6         -> 1 outlier  was  removed (2.72 us)
+  EngineBenchmarks.FillOne: Affinity=000000010000, EnvironmentVariables=DOTNET_TieredCompilation=0,DOTNET_GCgen0size=10000000, Concurrent=False, Server=False, InvocationCount=1, IterationCount=30, LaunchCount=1, UnrollFactor=1, WarmupCount=6           -> 1 outlier  was  removed (2.63 us)
+  EngineBenchmarks.Sweep100: Affinity=000000010000, EnvironmentVariables=DOTNET_TieredCompilation=0,DOTNET_GCgen0size=10000000, Concurrent=False, Server=False, InvocationCount=1, IterationCount=30, LaunchCount=1, UnrollFactor=1, WarmupCount=6          -> 3 outliers were removed (172.13 us..190.57 us)
+  EngineBenchmarks.CancelMiddle10000: Affinity=000000010000, EnvironmentVariables=DOTNET_TieredCompilation=0,DOTNET_GCgen0size=10000000, Concurrent=False, Server=False, InvocationCount=1, IterationCount=30, LaunchCount=1, UnrollFactor=1, WarmupCount=6 -> 1 outlier  was  removed, 2 outliers were detected (1.56 us, 2.38 us)
+
+// * Legends *
+  Mean      : Arithmetic mean of all measurements
+  Error     : Half of 99.9% confidence interval
+  StdDev    : Standard deviation of all measurements
+  Gen0      : GC Generation 0 collects per 1000 operations
+  Allocated : Allocated memory per single operation (managed only, inclusive, 1KB = 1024B)
+  1 us      : 1 Microsecond (0.000001 sec)
+
+// * Diagnostic Output - MemoryDiagnoser *
+
+
+// ***** BenchmarkRunner: End *****
+Run time: 00:02:54 (174.12 sec), executed benchmarks: 4
+
+Global total time: 00:03:23 (203.17 sec), executed benchmarks: 4
+// * Artifacts cleanup *
+Artifacts cleanup is finished

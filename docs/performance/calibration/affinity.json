@@ -1,0 +1,66 @@
+{
+  "commit": "f2e4efad2c470a37afc0e812b58f5c785563fcb6",
+  "utc": "2026-12-23T12:11:56.049Z",
+  "cpu": "13th Gen Intel Core i7-1355U",
+  "runtime": ".NET 10.0.3 (10.0.3, 10.0.326.7603)",
+  "sdk": "10.0.103",
+  "benchmarkDotNet": "0.15.8",
+  "results": [
+    {
+      "method": "RestLimit",
+      "restingOrders": 0,
+      "meanNs": 6108.6370849609375,
+      "commandsPerSecond": 163702.63711719497,
+      "allocatedBytes": 1288,
+      "stdDevNs": 702.4622727927316,
+      "medianNs": 5793.9768473307295,
+      "margin999Ns": 526.200245157286,
+      "operationsPerIteration": 98304,
+      "minIterationMs": 510.2205,
+      "measured": 30,
+      "retained": 25
+    },
+    {
+      "method": "FillOne",
+      "restingOrders": 1,
+      "meanNs": 8822.341105143229,
+      "commandsPerSecond": 113348.59852755208,
+      "allocatedBytes": 1016,
+      "stdDevNs": 3170.4991072034522,
+      "medianNs": 7748.860168457031,
+      "margin999Ns": 2118.2513266713986,
+      "operationsPerIteration": 98304,
+      "minIterationMs": 539.672,
+      "measured": 30,
+      "retained": 30
+    },
+    {
+      "method": "Sweep100",
+      "restingOrders": 100,
+      "meanNs": 252720.4202586207,
+      "commandsPerSecond": 3956.9418212293767,
+      "allocatedBytes": 52590,
+      "stdDevNs": 21201.92533094194,
+      "medianNs": 247109.912109375,
+      "margin999Ns": 14464.532086273517,
+      "operationsPerIteration": 2048,
+      "minIterationMs": 443.8317,
+      "measured": 30,
+      "retained": 29
+    },
+    {
+      "method": "CancelMiddle10000",
+      "restingOrders": 10000,
+      "meanNs": 3472.3335069444447,
+      "commandsPerSecond": 287990.76989582484,
+      "allocatedBytes": 756,
+      "stdDevNs": 286.4064058357215,
+      "medianNs": 3396.4284375,
+      "margin999Ns": 204.30450466085105,
+      "operationsPerIteration": 160000,
+      "minIterationMs": 481.3768,
+      "measured": 30,
+      "retained": 27
+    }
+  ]
+}

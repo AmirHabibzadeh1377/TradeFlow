@@ -1,37 +1,67 @@
 # M6 measurements
 
-Measured source [900214b](https://github.com/AmirHabibzadeh1377/TradeFlow/commit/900214b403ef2efbd34e7d6fa53bd5c5d26f3e43).
-Machine: Intel Core i7-1355U, 12 logical CPUs, Windows 11 x64. These are local,
-single-machine samples. Other applications and Docker services were running.
-The engine benchmark began after the HTTP run finished.
-
 ## Matching engine
 
-Release, .NET SDK 10.0.103, .NET runtime 10.0.3, BenchmarkDotNet 0.15.8.
-[Original BenchmarkDotNet JSON](BenchmarkDotNet.json) · [Derived rates](engine.json)
+[Measured source 3f1ee93](https://github.com/AmirHabibzadeh1377/TradeFlow/commit/3f1ee937f1eaff2fda870737ee7542bc34eb5d56) · [Full BenchmarkDotNet data](BenchmarkDotNet.json) · [Derived results](engine.json) · [Console summary and outlier hints](summary.txt)
 
-| Operation | Mean (µs) | Std. dev. (µs) | Commands/s¹ | Managed bytes/command |
+Windows 11 x64, Intel Core i7-1355U (12 logical CPUs), .NET SDK 10.0.103,
+runtime 10.0.3, Release, BenchmarkDotNet 0.15.8. The local run used logical
+CPU 4 (mask 16), blocking workstation GC, a hexadecimal Gen 0 setting of
+0x10000000 (256 MiB) and disabled tiered compilation for the benchmark child.
+The application does not inherit these settings.
+
+| Operation | Mean µs | 99.9% CI ± µs | Median µs | SD µs | Commands/s | Managed B/command |
+|---|---:|---:|---:|---:|---:|---:|
+| Rest limit | 1.995 | 0.134 | 1.951 | 0.197 | 501,189 | 1,288 |
+| Fill one | 2.313 | 0.076 | 2.311 | 0.111 | 432,363 | 1,016 |
+| Sweep 100 | 150.338 | 2.947 | 149.406 | 4.131 | 6,652 | 52,585 |
+| Cancel middle | 1.907 | 0.081 | 1.902 | 0.119 | 524,514 | 756 |
+
+Rates are 1e9 divided by mean ns per command. A sweep counts once for 100 fills.
+The interval describes the estimated mean across batches. These figures exclude
+SQL, HTTP and publication, and do not estimate individual request percentiles.
+
+### Sampling checks
+
+| Operation | Commands/iteration | Shortest actual ms | Retained/actual | MValue |
 |---|---:|---:|---:|---:|
-| Rest one limit on an empty book | 1.319 | 0.493 | 757,920 | 1,294 |
-| Buy one lot from a single maker | 1.473 | 0.808 | 678,898 | 1,022 |
-| Buy 100 lots across 100 prices | 164.267 | 44.760 | 6,088 | 52,674 |
-| Cancel S5000 from 10,000 orders at one price | 24.257 | 9.237 | 41,225 | 424 |
+| Rest limit | 98,304 | 161.18 | 29/30 | 2.33 |
+| Fill one | 98,304 | 205.96 | 29/30 | 2 |
+| Sweep 100 | 3,584 | 520.02 | 27/30 | 2.25 |
+| Cancel middle | 160,000 | 250.23 | 29/30 | 2.14 |
 
-¹ Rates are 1,000,000,000 divided by mean nanoseconds per command. A sweep
-counts as one command with 100 fills. The results describe isolated operations.
-They exclude SQL, HTTP, projections and publication. They do not predict sustained
-exchange capacity.
+One process launch per case, six warmups and 30 measured iterations. Minimum
+duration includes every actual workload iteration before BenchmarkDotNet's
+default outlier handling. The full JSON preserves those samples. No short
+iteration or multimodality warnings were emitted in this run. Scheduling,
+power management and GC still affect these single-machine observations.
 
-One process launch, six warmups and 30 measurement iterations per case.
-IterationSetup builds fresh independent books before each timed batch. Batch
-sizes are 128, 128, 8 and 1 respectively. Each engine receives one measured
-command. MemoryDiagnoser measures managed allocation. BenchmarkDotNet flagged
-short iterations in all four cases and a multimodal distribution for the sweep.
-BenchmarkDotNet excluded three upper outliers for FillOne, one for Sweep100 and two for cancellation.
-Short samples, especially cancellation, are sensitive to scheduling, CPU boost
-and cache state. Use repeated runs on a quiet machine before comparing changes.
+Setup builds independent engines with immutable inputs before timing. Cleanup
+checks request keys and resulting order quantities after timing. Rest uses an
+empty book, FillOne has one maker and Sweep100 has 100 one-lot asks priced
+100 through 199. The cancellation batch uses 20 books starting with 10,000
+one-lot orders at one price. Each receives 8,000 unique cancellations at the
+current upper midpoint (S5000, S4999, S5001, ...). Pre-cancel depth ranges
+from 10,000 to 2,001. Results include index and receipt cache growth.
+The old single cancellation at exactly 10,000 and the previous small batches
+have different cache and allocation behavior. Do not interpret changes as
+engine speedups or regressions.
+
+### Calibration history
+
+All four cases ran together at each stage. The first large batches cleared
+the 100 ms recommendation but [rest and fill](calibration/batches.json)
+were bimodal. With smaller working sets and CPU affinity,
+[sweep and cancellation](calibration/affinity.json) had multiple modes.
+The explicit blocking GC job and larger Gen 0 budget left a warning on
+[sweep](calibration/gc.json). The reported run lengthened that batch.
+The tables above use only the last complete run. The earlier summaries
+document variability and the measured commits.
 
 ## API load
+
+Historical HTTP sample from [900214b](https://github.com/AmirHabibzadeh1377/TradeFlow/commit/900214b403ef2efbd34e7d6fa53bd5c5d26f3e43).
+The API load test was separate and was not repeated for this engine report.
 
 [Raw responses, timing samples and queue observations](api.json)
 
@@ -63,17 +93,18 @@ This run did not measure saturation, a mixed order book or browser delivery late
 
 ## Reproduce
 
-From the repository root, follow the [stack guide](../../README.md#quick-start)
-using a fresh Compose project and an unused ALT symbol. The load driver writes
-synthetic orders and refuses a nonempty ALT history. Port 5080 is the guide
-default. The recorded test used an isolated project on port 15080.
+From the repository root, run the engine alone. The export directory must exist.
+Use a valid affinity mask for the host if logical CPU 4 is unavailable. The
+manual CI job leaves affinity to the runner.
 
 ```sh
-node tools/load.mjs 5080 500 8
-dotnet run -c Release --project benchmarks/TradeFlow.Benchmarks -- --filter "*"
-node tools/engine-report.mjs BenchmarkDotNet.Artifacts/results/EngineBenchmarks-report-full.json .artifacts/engine.json
+dotnet run -c Release --project benchmarks/TradeFlow.Benchmarks -- --filter "*" --affinity 16 --envVars DOTNET_TieredCompilation:0 DOTNET_GCgen0size:10000000
+node tools/engine-report.mjs BenchmarkDotNet.Artifacts/results/EngineBenchmarks-report-full.json BenchmarkDotNet.Artifacts/engine.json
 ```
 
-The driver writes .artifacts/load.json. Run the exporter immediately on the same
-checkout as the benchmark so its recorded commit matches the measured code.
-Use a separate fresh project for a new load run. Preserve existing volumes.
+Export immediately from the measured checkout. Inspect the console diagnostics
+and raw samples before publishing. For the separate HTTP test follow the
+[stack guide](../../README.md#quick-start) with a fresh Compose project and
+run `node tools/load.mjs 5080 500 8` against an unused ALT symbol. The
+driver writes synthetic orders and saves .artifacts/load.json. The historical
+run used port 15080. Preserve existing volumes.
