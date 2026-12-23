@@ -33,7 +33,17 @@ namespace TradeFlow.Api
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(interval);
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(budget);
             string settings = builder.Configuration.GetConnectionString("TradeFlow") ?? Database.Local;
-            Database.Migrate(settings);
+            Guid liveId = Database.Migrate(settings);
+            IConfiguration config = builder.Configuration;
+            bool live = config.GetValue("Live:Enabled", true);
+            builder.Services.AddSignalR();
+            builder.Services.AddSingleton(new LiveSettings(settings,
+                config["Live:Broker"] ?? "amqp://127.0.0.1:5679",
+                live ? config["Live:Redis"] ?? "127.0.0.1:6398" : "",
+                config["Live:Prefix"] ?? $"tradeflow-{liveId:N}"));
+            builder.Services.AddSingleton<ProjectionStore>();
+            builder.Services.AddSingleton<DepthCache>();
+            if (live) builder.Services.AddHostedService<MarketRelay>();
             string[] symbols = ["DEMO", "ALT"];
             foreach (string symbol in symbols)
                 builder.Services.AddKeyedSingleton<Market>(symbol, (services, _) =>
@@ -47,6 +57,24 @@ namespace TradeFlow.Api
                 HttpContext ctx = status.HttpContext;
                 await Endpoints.Error(ctx, ctx.Response.StatusCode, "HttpError").ExecuteAsync(ctx);
             });
+            app.MapHub<MarketHub>("/hubs/market");
+            app.Use(async (context, next) =>
+            {
+                if (context.Request.Path.StartsWithSegments("/hubs/orders"))
+                {
+                    string? owner = DemoIdentity.Resolve(context.Request.Headers.Authorization.ToString());
+                    if (owner == null && context.Request.Query.TryGetValue("access_token", out var token))
+                        owner = DemoIdentity.Resolve("Bearer " + token);
+                    if (owner == null)
+                    {
+                        await Endpoints.Error(context, 401, "Unauthorized").ExecuteAsync(context);
+                        return;
+                    }
+                    context.Items["actor"] = owner;
+                }
+                await next();
+            });
+            app.MapHub<OrdersHub>("/hubs/orders");
             RouteGroupBuilder group = app.MapGroup("/api/v1/symbols/{symbol}");
             group.AddEndpointFilter(async (context, next) =>
             {
@@ -62,11 +90,7 @@ namespace TradeFlow.Api
             orders.AddEndpointFilter(async (context, next) =>
             {
                 HttpContext ctx = context.HttpContext;
-                string? actor = ctx.Request.Headers.Authorization.ToString() switch
-                {
-                    "Bearer demo-a" => "a", "Bearer demo-b" => "b",
-                    "Bearer demo-c" => "c", "Bearer demo-d" => "d", _ => null
-                };
+                string? actor = DemoIdentity.Resolve(ctx.Request.Headers.Authorization.ToString());
                 if (actor == null) return Endpoints.Error(ctx, 401, "Unauthorized");
                 ctx.Items["actor"] = actor;
                 ctx.Response.Headers.CacheControl = "no-store";
@@ -76,6 +100,7 @@ namespace TradeFlow.Api
             orders.MapPost("/{id}/cancel", Endpoints.Cancel);
             orders.MapGet("/{id}", Endpoints.One);
             orders.MapGet("", Endpoints.List);
+            group.MapGet("/snapshot", Endpoints.PublicSnapshot);
             group.MapGet("/book", Endpoints.Book);
             group.MapGet("/trades", Endpoints.Trades);
             return app;

@@ -18,7 +18,7 @@ public sealed class HttpTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        app = ApiHost.Create(["--ConnectionStrings:TradeFlow=" + database.Settings, "--Port=0", "--Logging:LogLevel:Default=Warning"], () =>
+        app = ApiHost.Create(["--Live:Enabled=false", "--ConnectionStrings:TradeFlow=" + database.Settings, "--Port=0", "--Logging:LogLevel:Default=Warning"], () =>
         {
             entered.TrySetResult();
             return pause ? release.Task : Task.CompletedTask;

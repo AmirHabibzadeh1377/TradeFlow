@@ -1,18 +1,22 @@
 # TradeFlow
 
 TradeFlow is a .NET 10 simulated continuous market with a single-writer matching
-engine, a local HTTP API and a SQL Server journal.
+engine, SQL Server persistence, HTTP and live SignalR feeds.
 See the [Persian design](docs/TradeFlow-Analysis-FA.md) and [acceptance cases](docs/fixtures/matching.json).
 
 ## Run
 
 Install the .NET 10 SDK and SQL Server LocalDB (tested with SQL Server 2025).
-For another SQL Server see the configuration below. From the repository root:
+The full suite also uses Docker Compose for RabbitMQ and Redis and Node 20+
+for the client test. For another SQL Server see the configuration below.
+From the repository root:
 
 ```sh
+docker compose up -d --wait
 dotnet restore
 dotnet build -c Release --no-restore
 dotnet test -c Release --no-build
+node --test client/market-feed.test.mjs
 ```
 
 The xUnit suite includes 18 named fixtures, deterministic re-execution, contract tests
@@ -79,7 +83,7 @@ TradeEngine used by the console example starts empty.
 
 The default Windows connection uses integrated authentication against
 `(localdb)\MSSQLLocalDB`. On first API startup the application creates a dedicated
-`TradeFlow` database if absent and applies [migration 001](src/TradeFlow.Api/Sql/001.sql)
+`TradeFlow` database if absent and applies [001](src/TradeFlow.Api/Sql/001.sql) and [002](src/TradeFlow.Api/Sql/002.sql)
 in a transaction protected by a migration lock. Further starts check the schema version.
 For a different server provision an empty database with compatibility level 130+
 and set `ConnectionStrings__TradeFlow` to its writable primary connection string
@@ -109,7 +113,7 @@ symbol includes rejections and now survives restart. At the limit existing keys 
 work. Increase MaxCommands and restart to admit more. History and checkpoints grow
 with use. The meter TradeFlow.Market reports preparation time and allocations
 (`tradeflow.prepare`, `tradeflow.prepare.allocations`), excluding SQL and serialization.
-Outbox rows remain pending until M4. Inbox is reserved for its consumer.
+The M4 relay continues from unsent outbox rows on startup.
 
 ### Integration tests
 
@@ -122,3 +126,59 @@ in-memory engine tests use `dotnet test tests/TradeFlow.Core.Tests`.
 The suite injects failures immediately before commit and after commit before
 response, checks table counts, restarts the HTTP host, tests competing writers,
 checks isolation during pending writes and detects inconsistent replay and checkpoints.
+
+## M4 live delivery
+
+Run `docker compose up -d --wait` before starting the API. Compose binds RabbitMQ
+to 127.0.0.1:5679 and Redis to 127.0.0.1:6398. The broker uses a named volume.
+Use `docker compose stop` to pause the two services. Keep the volume while SQL has
+confirmed messages awaiting consumption. Override endpoints using `Live__Broker`
+(AMQP URI) and `Live__Redis` (StackExchange.Redis configuration). Each database
+gets a persistent namespace. If overriding `Live__Prefix`, keep it unique and
+stable. `Live__Enabled=false` pauses delivery while writes accumulate.
+
+* One relay per writable symbol publishes persistent public frames in sequence
+  to a durable queue. It marks Sent only after the broker confirms a routed
+  publish. A failed publish keeps the head pending. Retrying can duplicate a delivery.
+* The consumer verifies the payload against SQL, advances MarketViews and inserts
+  the market-v1 Inbox key in a single transaction before acknowledging RabbitMQ.
+  A sequence gap is filled in order using retained outbox rows. Keep this history
+  until a retention and rebuild policy is in place.
+* MarketViews stores the top ten levels and up to 100 newest fills. Redis caches
+  depth only, keyed by namespace, symbol and sequence for two minutes. A miss
+  reads SQL and repairs the cache. For deeper books or projection lag HTTP uses
+  the committed in-process snapshot to preserve read-after-write behavior.
+* Pending notifications survive restart. A crash between broadcast and marking
+  Notified can repeat a frame. Deduplicate public frames by symbol and sequence,
+  private updates by symbol, sequence and order ID. This implementation targets
+  one local API process. It has no distributed SignalR backplane.
+
+### Client contract
+
+Connect to `/hubs/market`, subscribe to `MarketFrame`, then invoke `Join("DEMO")`
+or `Join("ALT")`. Each frame contains symbol, seq, bids, asks and trades for that
+command. The two sides replace the previous top ten levels, including on rejected
+commands. The snapshot endpoint returns up to 100 trades newest first. The client
+helper buffers while joining, reloads on gaps and rejoins after reconnect.
+
+```js
+import { marketFeed } from "./client/market-feed.mjs";
+// Supply the SignalR JS client, render(state) and stale(error) from the UI.
+const hub = new signalR.HubConnectionBuilder()
+  .withUrl("/hubs/market").withAutomaticReconnect().build();
+const feed = marketFeed(hub, "DEMO", async symbol => {
+  const response = await fetch("/api/v1/symbols/" + symbol + "/snapshot");
+  if (!response.ok) throw Error("Snapshot unavailable");
+  return response.json();
+}, render, stale);
+await feed.start();
+```
+
+Connect separately to `/hubs/orders` with an accessTokenFactory returning a demo
+token such as `demo-a`. The server chooses the owner group. OrderUpdated carries
+symbol, seq and that owner's order status and quantities. Refresh private orders
+over HTTP after reconnect. Historical M3 frames contain no private updates.
+
+LiveTests uses isolated queue names and real services. It checks group isolation,
+duplicate and out-of-order delivery, broker unavailability, cache deletion and
+the ten-level limit. ProjectionTests covers M3 upgrades and transaction rollback.

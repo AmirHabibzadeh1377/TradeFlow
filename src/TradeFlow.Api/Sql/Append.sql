@@ -36,7 +36,7 @@ INSERT dbo.Events(Symbol,Seq,EventIndex,Kind,SchemaVersion,Payload)
 SELECT @symbol,@seq,JSON_VALUE(value,'$.EventIndex'),JSON_VALUE(value,'$.Kind'),
     JSON_VALUE(value,'$.SchemaVersion'),value FROM OPENJSON(@receipt,'$.Events');
 
-INSERT dbo.Outbox(Symbol,Seq,Payload) VALUES(@symbol,@seq,@frame);
+INSERT dbo.Outbox(Symbol,Seq,Payload,PrivateUpdates) VALUES(@symbol,@seq,@frame,@private);
 IF @snapshot IS NOT NULL
     INSERT dbo.Snapshots(Symbol,Seq,FormatVersion,Payload,PayloadHash)
     VALUES(@symbol,@seq,1,@snapshot,HASHBYTES('SHA2_256',@snapshot));

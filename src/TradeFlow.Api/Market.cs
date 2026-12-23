@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-
 using TradeFlow.Core;
 
 namespace TradeFlow.Api;
@@ -15,11 +14,11 @@ public sealed record Snapshot(long Seq, ImmutableDictionary<string, Entry> Order
 {
     public static Snapshot Empty { get; } = new(0, ImmutableDictionary<string, Entry>.Empty, []);
 
-    public object Levels(Side side, int depth) => Orders.Values.Select(e => e.Order)
+    public IEnumerable<Level> Levels(Side side, int depth) => Orders.Values.Select(e => e.Order)
         .Where(o => o.LeavesQty > 0 && o.Source.Side == side)
         .GroupBy(o => o.Source.PriceTicks!.Value)
         .OrderBy(g => side == Side.Buy ? -g.Key : g.Key)
-        .Take(depth).Select(g => new { priceTicks = g.Key, quantity = g.Sum(o => o.LeavesQty) });
+        .Take(depth).Select(g => new Level(g.Key, g.Sum(o => o.LeavesQty)));
 
     public Snapshot Advance(Receipt receipt, TradeEngine engine)
     {

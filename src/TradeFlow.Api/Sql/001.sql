@@ -6,7 +6,7 @@ IF @lock < 0 THROW 51000, 'Migration lock unavailable', 1;
 
 IF OBJECT_ID('dbo.TradeFlowVersion') IS NOT NULL
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM dbo.TradeFlowVersion WHERE Version=1)
+    IF NOT EXISTS (SELECT 1 FROM dbo.TradeFlowVersion WHERE Version IN (1,2))
         THROW 51001, 'Unsupported schema version', 1;
     RETURN;
 END;
@@ -80,4 +80,4 @@ CREATE TABLE dbo.Snapshots(
     FormatVersion int NOT NULL, Payload nvarchar(max) NOT NULL, PayloadHash binary(32) NOT NULL,
     PRIMARY KEY(Symbol,Seq), FOREIGN KEY(Symbol,Seq) REFERENCES dbo.Commands
 );
-INSERT dbo.TradeFlowVersion VALUES(1);
+INSERT dbo.TradeFlowVersion(Version) VALUES(1);

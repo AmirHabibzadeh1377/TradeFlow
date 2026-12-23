@@ -112,6 +112,9 @@ internal sealed class SqlJournal(string settings, string symbol, int interval,
         Json("@input", JsonSerializer.Serialize(input));
         Json("@receipt", JsonSerializer.Serialize(receipt));
         Json("@changes", JsonSerializer.Serialize(changes));
+        Json("@private", JsonSerializer.Serialize(changes.Select(c => new PersonalUpdate(c.Source.OwnerId,
+            new OrderUpdate(c.Source.OrderId, c.Status.ToString(), c.FilledQty, c.LeavesQty,
+                c.CancelledQty, c.ExpiredQty, c.Reason)))));
         Json("@frame", JsonSerializer.Serialize(frame, JsonSerializerOptions.Web));
         Json("@snapshot", state.Seq % interval == 0 ? JsonSerializer.Serialize(state) : null);
 

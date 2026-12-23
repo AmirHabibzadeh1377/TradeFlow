@@ -92,17 +92,41 @@ internal static class Endpoints
             .OrderByDescending(e => e.AcceptedSeq).Take(limit ?? 20).Select(Personal));
     }
 
-    internal static IResult Trades(HttpContext ctx, int? limit)
+    internal static IResult PublicSnapshot(HttpContext ctx, string symbol)
     {
-        if (limit is < 1 or > 100) return Error(ctx, 400, "InvalidPage");
-        return Results.Ok(MarketFor(ctx).Current.Trades.Take(limit ?? 20));
+        Snapshot view = MarketFor(ctx).Current;
+        ctx.Response.Headers.CacheControl = "no-store";
+        return Results.Ok(new { symbol, seq = view.Seq, bids = view.Levels(Side.Buy, 10),
+            asks = view.Levels(Side.Sell, 10), trades = view.Trades });
     }
 
-    internal static IResult Book(HttpContext ctx, int? depth)
+    internal static async Task<IResult> Trades(HttpContext ctx, string symbol, int? limit, ProjectionStore store)
+    {
+        if (limit is < 1 or > 100) return Error(ctx, 400, "InvalidPage");
+        Snapshot committed = MarketFor(ctx).Current;
+        Projection view = await store.Read(symbol, ctx.RequestAborted);
+        // Keep read-after-write semantics while the broker catches up.
+        IEnumerable<Fill> trades = view.Frame.Seq == committed.Seq ? view.Trades : committed.Trades;
+        return Results.Ok(trades.Take(limit ?? 20));
+    }
+
+    internal static async Task<IResult> Book(HttpContext ctx, string symbol, int? depth,
+        ProjectionStore store, DepthCache cache)
     {
         if (depth is < 1 or > 50) return Error(ctx, 400, "InvalidDepth");
         Snapshot view = MarketFor(ctx).Current;
         int count = depth ?? 10;
+        if (count <= 10)
+        {
+            Depth? cached = await cache.Get(symbol, view.Seq);
+            if (cached == null)
+            {
+                Projection projection = await store.Read(symbol, ctx.RequestAborted);
+                if (projection.Frame.Seq == view.Seq) cached = await cache.Put(projection.Frame);
+            }
+            if (cached != null)
+                return Results.Ok(new { asOfSeq = cached.Seq, bids = cached.Bids.Take(count), asks = cached.Asks.Take(count) });
+        }
         return Results.Ok(new { asOfSeq = view.Seq, bids = view.Levels(Side.Buy, count), asks = view.Levels(Side.Sell, count) });
     }
 }

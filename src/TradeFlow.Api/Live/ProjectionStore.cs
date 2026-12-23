@@ -1,0 +1,121 @@
+using System.Data;
+using System.Text.Json;
+using Microsoft.Data.SqlClient;
+
+namespace TradeFlow.Api;
+
+internal sealed class ProjectionStore(LiveSettings settings)
+{
+    private static readonly JsonSerializerOptions Web = JsonSerializerOptions.Web;
+
+    private async Task<T> Query<T>(string symbol, string sql, Func<SqlCommand, Task<T>> run,
+        CancellationToken token, long seq = 0)
+    {
+        await using SqlConnection connection = new(settings.Sql);
+        await connection.OpenAsync(token);
+        using SqlCommand command = new(sql, connection);
+        command.Parameters.Add("@symbol", SqlDbType.VarChar, 64).Value = symbol;
+        command.Parameters.AddWithValue("@seq", seq);
+        return await run(command);
+    }
+
+    public Task<Pending?> Head(string symbol, CancellationToken token) =>
+        Query<Pending?>(symbol, """
+            SELECT Seq,Payload FROM (
+                SELECT TOP(1) Seq,Payload,NextAttemptUtc FROM dbo.Outbox
+                WHERE Symbol=@symbol AND Sent=0 ORDER BY Seq
+            ) head WHERE NextAttemptUtc<=SYSUTCDATETIME()
+            """, async cmd =>
+        {
+            using SqlDataReader row = await cmd.ExecuteReaderAsync(token);
+            return await row.ReadAsync(token) ? new(row.GetInt64(0), row.GetString(1)) : null;
+        }, token);
+
+    public Task Mark(string symbol, long seq, bool sent, CancellationToken token) =>
+        Query(symbol, """
+            UPDATE dbo.Outbox SET Sent=@sent,Attempts=Attempts+1,
+                NextAttemptUtc=DATEADD(second,1,SYSUTCDATETIME())
+            WHERE Symbol=@symbol AND Seq=@seq AND Sent=0
+            """, cmd =>
+        {
+            cmd.Parameters.AddWithValue("@sent", sent);
+            return cmd.ExecuteNonQueryAsync(token);
+        }, token, seq);
+
+    public Task<Projection> Read(string symbol, CancellationToken token) =>
+        Query(symbol, "SELECT Frame,Trades FROM dbo.MarketViews WHERE Symbol=@symbol", async cmd =>
+        {
+            using SqlDataReader row = await cmd.ExecuteReaderAsync(token);
+            if (!await row.ReadAsync(token)) throw new InvalidDataException("Missing SQL market view");
+            return new Projection(JsonSerializer.Deserialize<MarketFrame>(row.GetString(0), Web)!,
+                JsonSerializer.Deserialize<Fill[]>(row.GetString(1), Web)!);
+        }, token);
+
+    // Advance one sequence per transaction. A later delivery repairs missing earlier
+    // frames from the immutable outbox, without executing any trading command.
+    public async Task Apply(string symbol, long seq, string payload, CancellationToken token)
+    {
+        if (seq <= 0) throw new InvalidDataException("Invalid sequence");
+        bool more;
+        do
+        {
+            more = await Query(symbol, """
+                SET XACT_ABORT ON;
+                BEGIN TRANSACTION;
+                DECLARE @last bigint, @prior nvarchar(max), @frame nvarchar(max), @next bigint;
+                SELECT @last=Seq,@prior=Trades FROM dbo.MarketViews WITH(UPDLOCK,HOLDLOCK)
+                    WHERE Symbol=@symbol;
+                IF @last IS NULL THROW 51100,'Missing projection',1;
+                IF EXISTS(SELECT 1 FROM dbo.Inbox WHERE Consumer='market-v1' AND Symbol=@symbol AND Seq=@seq)
+                BEGIN
+                    COMMIT;
+                    SELECT 0;
+                    RETURN;
+                END;
+                IF NOT EXISTS(SELECT 1 FROM dbo.Outbox WHERE Symbol=@symbol AND Seq=@seq
+                    AND Payload COLLATE Latin1_General_100_BIN2=@body)
+                    THROW 51101,'Unknown market delivery',1;
+                SET @next=@last+1;
+                SELECT @frame=Payload FROM dbo.Outbox WHERE Symbol=@symbol AND Seq=@next;
+                IF @frame IS NULL OR @next>@seq THROW 51102,'Missing market frame',1;
+                DECLARE @trades nvarchar(max);
+                SELECT @trades=(
+                    SELECT TOP(100) JSON_VALUE(value,'$.tradeId') AS tradeId,
+                        CONVERT(bigint,JSON_VALUE(value,'$.priceTicks')) AS priceTicks,
+                        CONVERT(bigint,JSON_VALUE(value,'$.quantity')) AS quantity
+                    FROM (
+                        SELECT -1-CONVERT(int,[key]) AS pos,value FROM OPENJSON(@frame,'$.trades')
+                        UNION ALL SELECT CONVERT(int,[key]),value FROM OPENJSON(@prior)
+                    ) f ORDER BY pos FOR JSON PATH
+                );
+                UPDATE dbo.MarketViews SET Seq=@next,Frame=@frame,Trades=COALESCE(@trades,'[]')
+                    WHERE Symbol=@symbol;
+                INSERT dbo.Inbox(Consumer,Symbol,Seq) VALUES('market-v1',@symbol,@next);
+                COMMIT;
+                SELECT IIF(@next<@seq,1,0);
+                """, async cmd =>
+            {
+                cmd.Parameters.Add("@body", SqlDbType.NVarChar, -1).Value = payload;
+                return (int)(await cmd.ExecuteScalarAsync(token))! == 1;
+            }, token, seq);
+        } while (more);
+    }
+
+    public Task<Notification?> NextNotification(string symbol, CancellationToken token) =>
+        Query<Notification?>(symbol, """
+            SELECT TOP(1) o.Payload,o.PrivateUpdates FROM dbo.Inbox i
+            JOIN dbo.Outbox o ON i.Symbol=o.Symbol AND i.Seq=o.Seq
+            WHERE i.Consumer='market-v1' AND i.Symbol=@symbol AND i.Notified=0 ORDER BY i.Seq
+            """, async cmd =>
+        {
+            using SqlDataReader row = await cmd.ExecuteReaderAsync(token);
+            if (!await row.ReadAsync(token)) return null;
+            return new(JsonSerializer.Deserialize<MarketFrame>(row.GetString(0), Web)!,
+                row.IsDBNull(1) ? [] : JsonSerializer.Deserialize<PersonalUpdate[]>(row.GetString(1))!);
+        }, token);
+
+    public Task Notified(string symbol, long seq, CancellationToken token) =>
+        Query(symbol, """
+            UPDATE dbo.Inbox SET Notified=1 WHERE Consumer='market-v1' AND Symbol=@symbol AND Seq=@seq
+            """, cmd => cmd.ExecuteNonQueryAsync(token), token, seq);
+}

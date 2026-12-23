@@ -13,7 +13,7 @@ internal static class Database
         return reader.ReadToEnd();
     }
 
-    internal static void Migrate(string settings)
+    internal static Guid Migrate(string settings)
     {
         SqlConnectionStringBuilder config = new(settings);
         if (string.IsNullOrWhiteSpace(config.InitialCatalog) ||
@@ -30,8 +30,14 @@ internal static class Database
         using SqlConnection connection = new(settings);
         connection.Open();
         using SqlTransaction tx = connection.BeginTransaction();
-        using SqlCommand migration = new(Script("001"), connection, tx);
-        migration.ExecuteNonQuery();
+        foreach (string version in new[] { "001", "002" })
+        {
+            using SqlCommand migration = new(Script(version), connection, tx);
+            migration.ExecuteNonQuery();
+        }
+        using SqlCommand identity = new("SELECT LiveId FROM dbo.TradeFlowVersion WHERE Version=2", connection, tx);
+        Guid liveId = (Guid)identity.ExecuteScalar()!;
         tx.Commit();
+        return liveId;
     }
 }

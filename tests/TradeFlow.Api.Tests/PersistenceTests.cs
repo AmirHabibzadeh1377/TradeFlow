@@ -10,7 +10,11 @@ public sealed class PersistenceTests : IDisposable
     private readonly PlaceOrder sell = new("DEMO", "a", "s", "S", Side.Sell, OrderKind.Limit, TimeInForce.GTC, 5, 100);
     private readonly PlaceOrder buy = new("DEMO", "b", "b", "B", Side.Buy, OrderKind.Market, TimeInForce.IOC, 3, null);
 
-    public PersistenceTests() => Database.Migrate(db.Settings);
+    public PersistenceTests()
+    {
+        try { Database.Migrate(db.Settings); }
+        catch { db.Dispose(); throw; }
+    }
     public void Dispose() => db.Dispose();
 
     private Market Start(int interval = 1000, Action<FaultPoint>? fault = null, string symbol = "DEMO") =>

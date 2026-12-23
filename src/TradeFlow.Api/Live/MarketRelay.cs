@@ -1,0 +1,114 @@
+using System.Text;
+using System.Text.Json;
+using Microsoft.AspNetCore.SignalR;
+using Microsoft.Data.SqlClient;
+using RabbitMQ.Client;
+
+namespace TradeFlow.Api;
+
+internal sealed class MarketRelay(LiveSettings settings, ProjectionStore store, DepthCache cache,
+    IServiceProvider services, IHubContext<MarketHub> markets, IHubContext<OrdersHub> orders,
+    ILogger<MarketRelay> log) : BackgroundService
+{
+    protected override Task ExecuteAsync(CancellationToken token) =>
+        Task.WhenAll(new[] { "DEMO", "ALT" }.SelectMany(symbol => new[]
+        {
+            Retry(symbol, ct => Pump(symbol, ct), token),
+            Retry(symbol, ct => Broadcast(symbol, ct), token)
+        }));
+
+    private async Task Retry(string symbol, Func<CancellationToken, Task> work, CancellationToken token)
+    {
+        Market market = services.GetRequiredKeyedService<Market>(symbol);
+        while (!token.IsCancellationRequested)
+        {
+            try
+            {
+                if (market.Available) await work(token);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
+            catch (Exception error)
+            {
+                log.LogWarning(error, "Live delivery paused for {Symbol}. Retrying", symbol);
+            }
+            await Task.Delay(1000, token);
+        }
+    }
+
+    private async Task Pump(string symbol, CancellationToken token)
+    {
+        ConnectionFactory factory = new()
+        {
+            Uri = new Uri(settings.Broker), AutomaticRecoveryEnabled = false,
+            RequestedConnectionTimeout = TimeSpan.FromSeconds(3)
+        };
+        await using IConnection connection = await factory.CreateConnectionAsync(token);
+        await using IChannel channel = await connection.CreateChannelAsync(new CreateChannelOptions(true, true), token);
+        string queue = settings.Queue(symbol);
+        await channel.QueueDeclareAsync(queue, true, false, false, cancellationToken: token);
+        Market market = services.GetRequiredKeyedService<Market>(symbol);
+        while (market.Available && !token.IsCancellationRequested)
+        {
+            Pending? head = await store.Head(symbol, token);
+            if (head != null)
+            {
+                BasicProperties properties = new()
+                {
+                    Persistent = true, ContentType = "application/json", MessageId = $"{symbol}:{head.Seq}"
+                };
+                try
+                {
+                    // Confirm tracking makes this await complete only after broker acknowledgement.
+                    await channel.BasicPublishAsync("", queue, true, properties, Encoding.UTF8.GetBytes(head.Payload), token);
+                }
+                catch when (!token.IsCancellationRequested)
+                {
+                    await store.Mark(symbol, head.Seq, false, token);
+                    throw;
+                }
+                await store.Mark(symbol, head.Seq, true, token);
+            }
+
+            BasicGetResult? delivery = await channel.BasicGetAsync(queue, false, token);
+            if (delivery != null)
+            {
+                try
+                {
+                    string body = Encoding.UTF8.GetString(delivery.Body.Span);
+                    MarketFrame? frame = JsonSerializer.Deserialize<MarketFrame>(body, JsonSerializerOptions.Web);
+                    if (frame?.Symbol != symbol) throw new InvalidDataException("Foreign market frame");
+                    await store.Apply(symbol, frame.Seq, body, token);
+                    await channel.BasicAckAsync(delivery.DeliveryTag, false, token);
+                }
+                catch (Exception ex) when (ex is InvalidDataException or JsonException or SqlException { Number: 51101 })
+                {
+                    log.LogError(ex, "Rejected unknown delivery for {Symbol}", symbol);
+                    await channel.BasicRejectAsync(delivery.DeliveryTag, false, token);
+                }
+                // Other failures close the channel, so RabbitMQ requeues the unacknowledged message.
+            }
+            if (head == null && delivery == null) await Task.Delay(200, token);
+        }
+    }
+
+    private async Task Broadcast(string symbol, CancellationToken token)
+    {
+        Market market = services.GetRequiredKeyedService<Market>(symbol);
+        while (market.Available && !token.IsCancellationRequested)
+        {
+            Notification? delivery = await store.NextNotification(symbol, token);
+            if (delivery == null)
+            {
+                await Task.Delay(150, token);
+                continue;
+            }
+            MarketFrame frame = delivery.Frame;
+            await markets.Clients.Group(symbol).SendAsync("MarketFrame", frame, token);
+            foreach (PersonalUpdate item in delivery.Updates)
+                await orders.Clients.Group(item.OwnerId).SendAsync("OrderUpdated",
+                    new { symbol, frame.Seq, item.Order }, token);
+            await cache.Put(frame);
+            await store.Notified(symbol, frame.Seq, token);
+        }
+    }
+}
