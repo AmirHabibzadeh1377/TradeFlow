@@ -22,6 +22,10 @@ internal sealed class SqlJournal(string settings, string symbol, int interval,
     internal void RecordPrepare(TimeSpan duration) => Interlocked.Add(ref prepare, duration.Ticks);
 
     private static readonly string AppendSql = Database.Script("Append");
+    // Single writer. A collision costs one SQL read, never a false duplicate.
+    private readonly System.Collections.BitArray seen = new(1 << 20);
+    private int Slot(string owner, string key) => HashCode.Combine(owner, key) & (seen.Length - 1);
+    private SqlCommand? append;
     private SqlConnection connection = null!;
 
     private SqlCommand Query(string sql)
@@ -81,9 +85,20 @@ internal sealed class SqlJournal(string settings, string symbol, int interval,
             state = state.Advance(receipt, engine);
         }
         if (state.Seq != last) throw new InvalidDataException("Incomplete recovery");
+        if (!rows.NextResult()) throw new InvalidDataException("Missing request keys");
+        seen.SetAll(false);
+        long keys = 0;
+        while (rows.Read())
+        {
+            seen[Slot(rows.GetString(0), rows.GetString(1))] = true;
+            keys++;
+        }
+        if (keys != last) throw new InvalidDataException("Incomplete request keys");
         engine.VerifyInvariants();
         return (engine, state);
     }
+
+    internal bool MayExist(Command command) => seen[Slot(command.OwnerId, command.RequestId)];
 
     public Decision? Lookup(Command command)
     {
@@ -119,12 +134,17 @@ internal sealed class SqlJournal(string settings, string symbol, int interval,
             return new { o.Source, o.Status, o.FilledQty, o.LeavesQty, o.CancelledQty,
                 o.ExpiredQty, o.Notional, entry.AcceptedSeq, entry.Reason };
         }).ToArray();
-        using SqlCommand query = Query(AppendSql);
-        Identity(query, input);
-        query.Parameters.AddWithValue("@seq", state.Seq);
-        query.Parameters.AddWithValue("@trace", trace);
+        SqlCommand query = append ??= CreateAppend();
+        query.Parameters["@owner"].Value = input.OwnerId;
+        query.Parameters["@key"].Value = input.RequestId;
+        query.Parameters["@seq"].Value = state.Seq;
+        query.Parameters["@trace"].Value = trace;
+        int inserts = input is PlaceOrder && receipt.Order != null ? 1 : 0;
+        query.Parameters["@inserts"].Value = inserts;
+        query.Parameters["@updates"].Value = changes.Length - inserts;
+        query.Parameters["@fills"].Value = receipt.Executions.Length;
         void Json(string key, string? value) =>
-            query.Parameters.Add(key, SqlDbType.NVarChar, -1).Value = (object?)value ?? DBNull.Value;
+            query.Parameters[key].Value = (object?)value ?? DBNull.Value;
         Json("@input", JsonSerializer.Serialize(input));
         Json("@receipt", JsonSerializer.Serialize(receipt));
         Json("@changes", JsonSerializer.Serialize(changes));
@@ -146,9 +166,30 @@ internal sealed class SqlJournal(string settings, string symbol, int interval,
         start = Stopwatch.GetTimestamp();
         tx.Commit();
         Interlocked.Add(ref commit, Stopwatch.GetElapsedTime(start).Ticks);
+        seen[Slot(input.OwnerId, input.RequestId)] = true;
         Interlocked.Increment(ref commits);
         inject?.Invoke(FaultPoint.AfterCommit);
     }
 
-    public void Dispose() => connection?.Dispose();
+    private SqlCommand CreateAppend()
+    {
+        SqlCommand query = Query(AppendSql);
+        query.Parameters.Add("@owner", SqlDbType.VarChar, 64);
+        query.Parameters.Add("@key", SqlDbType.VarChar, 64);
+        query.Parameters.Add("@seq", SqlDbType.BigInt);
+        query.Parameters.Add("@trace", SqlDbType.NVarChar, 256);
+        foreach (string key in new[] { "@updates", "@inserts", "@fills" })
+            query.Parameters.Add(key, SqlDbType.Int);
+        foreach (string key in new[] { "@input", "@receipt", "@changes", "@private", "@frame", "@snapshot" })
+            query.Parameters.Add(key, SqlDbType.NVarChar, -1);
+        query.Prepare();
+        return query;
+    }
+
+    public void Dispose()
+    {
+        append?.Dispose();
+        append = null;
+        connection?.Dispose();
+    }
 }

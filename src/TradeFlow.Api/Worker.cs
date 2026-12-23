@@ -86,7 +86,7 @@ public sealed class Market : IAsyncDisposable
     {
         if (command.Symbol != symbol || !TradeEngine.WellFormed(command))
             return new(new(ResultCode.InvalidFormat, null, null, [], []), trace);
-        if (journal.Lookup(command) is Decision prior) return prior;
+        if (journal.MayExist(command) && journal.Lookup(command) is Decision prior) return prior;
         if (current.Seq >= maxCommands) return new(null, trace, "SessionLimit");
 
         // Only this worker can see the mutable engine. Readers retain the last committed projection.

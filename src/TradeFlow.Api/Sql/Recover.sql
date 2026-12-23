@@ -30,3 +30,6 @@ SELECT c.Seq,c.InputJson,c.ReceiptJson,c.OwnerId,c.RequestId,
     COALESCE((SELECT e.Symbol,e.Seq AS CommandSeq,e.FillIndex,e.MakerOrderId,e.TakerOrderId,e.PriceTicks,e.Quantity
      FROM dbo.Executions e WHERE e.Symbol=c.Symbol AND e.Seq=c.Seq ORDER BY FillIndex FOR JSON PATH), N'[]')
 FROM dbo.Commands c WHERE c.Symbol=@symbol AND c.Seq>@checkpoint ORDER BY c.Seq;
+
+-- Rebuild the worker's bounded negative lookup filter under the writer lock.
+SELECT OwnerId,RequestId FROM dbo.Commands WHERE Symbol=@symbol;
