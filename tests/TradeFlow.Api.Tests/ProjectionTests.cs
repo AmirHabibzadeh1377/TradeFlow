@@ -5,6 +5,35 @@ namespace TradeFlow.Api.Tests;
 public sealed class ProjectionTests
 {
     [Fact]
+    public async Task ConfirmedPrefixKeepsFillOrderAndSupportsRedelivery()
+    {
+        using TestDatabase db = new();
+        Guid id = Database.Migrate(db.Settings);
+        ProjectionStore store = new(new LiveSettings(db.Settings, "", "", id.ToString("N"), 8));
+        for (int seq = 1; seq <= 4; seq++)
+        {
+            Fill[] fills = [new($"ALT:{seq}:1", 100, 1), new($"ALT:{seq}:2", 101, 2)];
+            string body = System.Text.Json.JsonSerializer.Serialize(new MarketFrame("ALT", seq, [], [], fills),
+                System.Text.Json.JsonSerializerOptions.Web);
+            db.Change($$"""
+                INSERT dbo.Commands VALUES('ALT',{{seq}},'a','r{{seq}}','{}','{}','trace',1);
+                INSERT dbo.Outbox(Symbol,Seq,Payload) VALUES('ALT',{{seq}},'{{body}}');
+                """);
+        }
+        List<Pending> items = await store.PendingPrefix("ALT", default);
+        Assert.Equal(4, items.Count);
+        Assert.True(await store.ApplyPrefix("ALT", items, default));
+        Assert.False(await store.ApplyPrefix("ALT", items, default));
+        foreach (var item in items) await store.Apply("ALT", item.Seq, item.Payload, default);
+        Projection view = await store.Read("ALT", default);
+        Assert.Equal(4, view.Frame.Seq);
+        Assert.Equal(4, db.Count("Inbox"));
+        Assert.Equal(0, await store.Unsent("ALT", default));
+        Assert.Equal(Enumerable.Range(1, 4).Reverse().SelectMany(n => new[] { $"ALT:{n}:2", $"ALT:{n}:1" }),
+            view.Trades.Select(t => t.TradeId));
+    }
+
+    [Fact]
     public async Task RecentFillsStayNewestFirstAcrossOverflowAndEmptyFrames()
     {
         using TestDatabase db = new();

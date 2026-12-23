@@ -215,6 +215,58 @@ public sealed class PersistenceTests : IDisposable
     }
 
     [Fact]
+    public async Task ArchivedOrdersKeepOwnershipRetryAndHistoryAcrossRestart()
+    {
+        await using (Market market = Start(10))
+        {
+            await Run(market, sell);
+            await Run(market, buy);
+            await Run(market, buy with { RequestId = "two", OrderId = "B2" });
+            for (int i = 0; i < 37; i++)
+                await Run(market, buy with { RequestId = $"r{i}", OrderId = $"O{i}" });
+            Assert.Equal(32, market.Current.Orders.Count);
+            Assert.False(market.Current.Orders.ContainsKey("S"));
+        }
+        await using Market restored = Start(10);
+        Assert.True(restored.Available);
+        Assert.Equal(1, (await Run(restored, sell)).Receipt!.CommandSeq);
+        Assert.Equal(ResultCode.DuplicateOrderId, (await Run(restored, sell with { RequestId = "again" })).Receipt!.ResultCode);
+        Assert.Equal(ResultCode.OrderClosed, (await Run(restored, new CancelOrder("DEMO", "a", "closed", "S"))).Receipt!.ResultCode);
+        Assert.Equal(ResultCode.OrderNotFound, (await Run(restored, new CancelOrder("DEMO", "b", "foreign", "S"))).Receipt!.ResultCode);
+        OrderHistory history = new(new LiveSettings(db.Settings, "", "", ""));
+        Assert.Empty(await history.Read("DEMO", "b", "S", null, 1, default));
+        Entry archived = Assert.Single(await history.Read("DEMO", "a", null, 2, 1, default));
+        Assert.Equal(Status.Filled, archived.Order.Status);
+        Assert.Equal(new[] { "DEMO:2:1", "DEMO:3:1" }, archived.Executions.Select(e => e.TradeId));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task BatchResolvesEachKeyAtTheCommitBoundary(bool committed)
+    {
+        TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        int failures = 0;
+        void Fault(FaultPoint point)
+        {
+            if (point == (committed ? FaultPoint.AfterCommit : FaultPoint.BeforeCommit) && failures++ == 0)
+                throw new IOException("Uncertain group write");
+        }
+        await using Market market = new("DEMO", 16, new SqlJournal(db.Settings, "DEMO", 2, Fault),
+            NullLogger.Instance, () => release.Task, batchSize: 8);
+        Task<Decision> first = Run(market, sell);
+        Task<Decision> second = Run(market, buy);
+        release.SetResult();
+        Decision[] results = await Task.WhenAll(first, second);
+        Assert.Equal(committed ? 2 : 0, market.Current.Seq);
+        Assert.Equal(committed ? 1 : 0, db.Count("Executions"));
+        if (!committed) Assert.All(results, r => Assert.Equal("WriteNotCommitted", r.Error));
+        Assert.Equal(1, (await Run(market, sell)).Receipt!.CommandSeq);
+        Assert.Equal(2, (await Run(market, buy)).Receipt!.CommandSeq);
+        Assert.Equal(1, db.Count("Executions"));
+    }
+
+    [Fact]
     public async Task BudgetStillAllowsPersistentRetries()
     {
         await using Market market = new("DEMO", 2, new SqlJournal(db.Settings, "DEMO", 10),

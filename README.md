@@ -151,15 +151,15 @@ after a timeout. Disconnecting after admission does not withdraw a command.
 
 Each symbol has its own single reader and 1,024 waiting slots. Full queues
 return 503 with Retry-After in seconds. Readers see immutable snapshots after
-each completed command. Public trades retain the newest 100 fills. Book queries
-aggregate in memory over order history. Only the API persists state. A standalone
+each commit. Public trades retain the newest 100 fills. Book reads aggregate open
+orders in the working set. Private order pages and fill details query SQL by owner. Only the API persists state. A standalone
 TradeEngine used by the console example starts empty.
 
 ## M3 persistence
 
 The default Windows connection uses integrated authentication against
 `(localdb)\MSSQLLocalDB`. On first API startup the application creates a dedicated
-`TradeFlow` database if absent and applies [001](src/TradeFlow.Api/Sql/001.sql) and [002](src/TradeFlow.Api/Sql/002.sql)
+`TradeFlow` database if absent and applies [001](src/TradeFlow.Api/Sql/001.sql) [002](src/TradeFlow.Api/Sql/002.sql) and [003](src/TradeFlow.Api/Sql/003.sql)
 in a transaction protected by a migration lock. Further starts check the schema version.
 For a different server provision an empty database with compatibility level 130+
 and set `ConnectionStrings__TradeFlow` to its writable primary connection string
@@ -186,6 +186,23 @@ There is no automatic fallback to an empty book.
    their receipts. It restores FIFO by acceptance sequence, then replays
    subsequent commands and checks receipts and fills. Without a checkpoint it starts
    at sequence 1. Replay never appends events or outbox rows.
+
+Format 3 checkpoints retain open orders, orders accepted in the last 32 commands
+and the 100 most recent public fills. Existing format 1 checkpoints remain readable.
+Closed IDs and owners are reconstructed from Orders to preserve duplicate rejection
+and cancellation permissions. This map grows with the session. Historical fills
+stay in SQL. Older servers cannot open format 3, so upgrade all readers before
+writing new checkpoints. A rollback requires a compatible reader or database restore.
+
+BatchSize defaults to 1. Set it to 2–32 to share a durable transaction among
+queued commands of one symbol. No artificial collection delay is added.
+A repeated key starts another group. A failed group can require retry of every
+member. No receipt is returned before commit. The same setting lets the relay
+publish a contiguous prefix as a JSON array of public frames. Consumers accept
+single frames and arrays. Upgrade the consumer before enabling batches.
+The HTTP and SignalR contracts remain per order and per frame.
+
+See the [two-hour soak](docs/performance/soak/README.md) for measured settings and limitations.
 
 Use `-- --Port=5081 --QueueCapacity=128 --SnapshotInterval=500 --MaxCommands=100000`
 after the run command to override defaults. The default 100,000 command limit per
