@@ -2,3 +2,10 @@ bin/
 obj/
 .vs/
 TestResults/
+node_modules/
+.angular/
+dist/
+test-results/
+playwright-report/
+src/TradeFlow.Api/wwwroot/trading/
+web/e2e-output.log

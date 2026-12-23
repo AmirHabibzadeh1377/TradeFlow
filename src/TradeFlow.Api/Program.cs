@@ -52,6 +52,14 @@ namespace TradeFlow.Api
 
             WebApplication app = builder.Build();
             foreach (string symbol in symbols) app.Services.GetRequiredKeyedService<Market>(symbol);
+            string dashboard = Path.Combine(app.Environment.ContentRootPath, "wwwroot", "trading");
+            if (Directory.Exists(dashboard))
+            {
+                var files = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(dashboard);
+                app.Lifetime.ApplicationStopped.Register(files.Dispose);
+                app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = files });
+                app.UseStaticFiles(new StaticFileOptions { FileProvider = files });
+            }
             app.UseStatusCodePages(async status =>
             {
                 HttpContext ctx = status.HttpContext;

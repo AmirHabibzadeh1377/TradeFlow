@@ -1,22 +1,30 @@
 # TradeFlow
 
 TradeFlow is a .NET 10 simulated continuous market with a single-writer matching
-engine, SQL Server persistence, HTTP and live SignalR feeds.
+engine, SQL Server persistence, live SignalR feeds and a Persian Angular dashboard.
 See the [Persian design](docs/TradeFlow-Analysis-FA.md) and [acceptance cases](docs/fixtures/matching.json).
+
+![TradeFlow dashboard with live quotes and open orders](docs/screenshots/dashboard.png)
+
+[Mobile layout and fill details](docs/screenshots/mobile.png)
 
 ## Run
 
 Install the .NET 10 SDK and SQL Server LocalDB (tested with SQL Server 2025).
-The full suite also uses Docker Compose for RabbitMQ and Redis and Node 20+
-for the client test. For another SQL Server see the configuration below.
+The full suite also uses Docker Compose for RabbitMQ and Redis, Node 24 and npm.
+Browser tests use Windows, Chrome, sqlcmd and the default LocalDB instance. For another SQL Server see the configuration below.
 From the repository root:
 
 ```sh
 docker compose up -d --wait
+npm --prefix web ci
+npm --prefix web run build
 dotnet restore
 dotnet build -c Release --no-restore
 dotnet test -c Release --no-build
 node --test client/market-feed.test.mjs
+npm --prefix web test
+dotnet run --project src/TradeFlow.Api -c Release --no-build
 ```
 
 The xUnit suite includes 18 named fixtures, deterministic re-execution, contract tests
@@ -182,3 +190,35 @@ over HTTP after reconnect. Historical M3 frames contain no private updates.
 LiveTests uses isolated queue names and real services. It checks group isolation,
 duplicate and out-of-order delivery, broker unavailability, cache deletion and
 the ten-level limit. ProjectionTests covers M3 upgrades and transaction rollback.
+
+## M5 dashboard
+
+Open [TradeFlow](http://127.0.0.1:5080/) after starting the API. Angular builds
+into the API project under `wwwroot/trading`. Assets, including Vazirmatn, are
+served from the same origin. Rebuild the web project before publishing the API.
+Generated assets are ignored in Git. For a fresh clone use the commands above.
+
+### Two-window demo
+
+1. Open two tabs and select the same empty symbol. Pick trader A and trader B
+   using the header. Each tab keeps its own session. An observer can only view
+   the public order book and tape.
+2. As A place a GTC sell for five lots at 100. As B send a market buy for three.
+   Market orders always use IOC. Two lots remain at 100.
+3. Expand A's sequence number to see fill IDs, prices and quantities. Cancel the
+   remainder. Check both tabs for the same final sequence and empty ask side.
+
+The demo accounts are freely selectable local test identities. Use synthetic data
+only. A stale connection blocks new orders. After reconnect, the feed rejoins the
+symbol and refreshes the snapshot and personal orders. A missing command response
+keeps the original request body, key and cancel target in tab session storage.
+Retry from that tab after a reload. Closing the tab ends the session.
+
+### Browser acceptance
+
+Run `npm --prefix web test` after both Release builds with Compose running.
+Playwright starts its own API on a free port, creates a temporary LocalDB database
+and isolated queues, then removes them. The suite restarts only that test API.
+It exercises partial fills, cancellation, observer isolation, a lost HTTP receipt
+after commit, same-key retry, FIFO, mobile layouts, expiry and self-trade prevention.
+Screenshots are written under `web/test-results`.

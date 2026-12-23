@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "cli": {
+    "analytics": false
+  },
+  "projects": {
+    "tradeflow": {
+      "projectType": "application",
+      "root": "",
+      "sourceRoot": "src",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "outputPath": {"base":"../src/TradeFlow.Api/wwwroot/trading","browser":""},
+            "browser": "src/main.ts",
+            "index": "src/index.html",
+            "tsConfig": "tsconfig.json",
+            "styles": [
+              "src/styles.css"
+            ],
+            "outputHashing": "all",
+            "optimization": true,
+            "sourceMap": false,
+            "budgets": [
+              {
+                "type": "initial",
+                "maximumWarning": "700kB",
+                "maximumError": "1MB"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

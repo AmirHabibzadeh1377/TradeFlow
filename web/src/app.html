@@ -1,0 +1,157 @@
+<svg width="0" height="0" class="icons" aria-hidden="true">
+  <symbol id="book" viewBox="0 0 24 24"><path d="M3 5h18M3 10h8m3 0h7M3 15h8m3 0h7M3 20h8m3 0h7"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+  <symbol id="orders" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8m-8 4h8m-8 4h5"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M7 12h10M12 7v10"/></symbol>
+  <symbol id="person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 6 0 0 1 16 0v2"/></symbol>
+  <symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 3q-1 .5-1 2m0 3v.1"/></symbol>
+</svg>
+<header><nav>
+  <div class="brand" dir="ltr"><svg viewBox="0 0 40 40"><path fill="#40e1bd" d="M1 6h38l-6 8H7zm9 12h16L10 37z"/><path fill="#fff" d="M28 18h6L18 37h-6z"/></svg>Trade<span>Flow</span></div>
+  <span class="tag">بازار آزمایشی</span>
+  <div class="spacer"></div>
+  <button aria-label="راهنمای دمو" class="guide" (click)="guide.showModal()"><svg><use href="#help"/></svg>راهنمای دمو</button>
+  <label class="account"><svg><use href="#person"/></svg>
+    <select aria-label="حساب آزمایشی" [ngModel]="actor" (ngModelChange)="change(symbol,$event)" [disabled]="busy() || !!pending()">
+      @for (user of actors; track user) {<option [value]="user">معامله‌گر {{user.toUpperCase()}}</option>}
+      <option value="">مشاهده‌گر</option>
+    </select>
+  </label>
+</nav></header>
+<main>
+  <div class="heading">
+    <h1>تابلوی معاملات</h1>
+    <span class="status" role="status" [class.off]="!connected"><i></i>{{connected?'متصل':ready()?'داده‌های قدیمی':'در حال اتصال'}}</span>
+    <span class="sequence">آخرین توالی <bdi dir="ltr">#{{frame().seq}}</bdi></span>
+    @if (!connected) {<button class="link" (click)="connect()">اتصال مجدد</button>}
+  </div>
+  <section class="summary">
+    <label class="symbol"><span class="coin"><svg viewBox="0 0 28 28"><path d="M5 19V9m0 3v4m9 6V3m9 12V6" stroke-width="2"/><path d="M5 12v4m9 0V7m9 2v3" stroke-width="5"/></svg></span>
+      <span>نماد بازار<select dir="ltr" aria-label="نماد بازار" [ngModel]="symbol" (ngModelChange)="change($event,actor)" [disabled]="busy() || !!pending()"><option>DEMO</option><option>ALT</option></select></span>
+    </label>
+    @for (tile of [{label:'آخرین معامله',value:last(),cls:'last'},{label:'بهترین خرید',value:bestBid(),cls:'green'},{label:'بهترین فروش',value:bestAsk(),cls:'red'},{label:'فاصله قیمت',value:spread(),cls:'spread'}];track tile.cls) {
+      <div [class]="tile.cls"><span>{{tile.label}}</span><strong dir="ltr">{{(tile.value | number) ?? '—'}}</strong></div>
+    }
+  </section>
+
+  <div class="workspace" [class.observer]="!actor">
+    @if (actor) {
+      <section class="panel ticket" [class.sell]="side==='Sell'">
+        <h2><svg><use href="#plus"/></svg>ثبت سفارش <small dir="ltr">{{symbol}}</small></h2>
+        <form (ngSubmit)="submit()">
+          <fieldset [disabled]="busy() || !!pending()">
+            <div class="switch">
+              <button type="button" [attr.aria-pressed]="side==='Buy'" (click)="side='Buy'">خرید</button>
+              <button type="button" [attr.aria-pressed]="side==='Sell'" (click)="side='Sell'">فروش</button>
+            </div>
+            <div class="types">
+              <button type="button" [attr.aria-pressed]="kind==='Limit'" (click)="setKind('Limit')">محدود <bdi>Limit</bdi></button>
+              <button type="button" [attr.aria-pressed]="kind==='Market'" (click)="setKind('Market')">بازار <bdi>Market</bdi></button>
+            </div>
+            @if(kind==='Limit'){
+              <label>قیمت <span class="input"><input aria-label="قیمت" type="number" dir="ltr" inputmode="numeric" name="price" placeholder="0" min="1" max="1000000000" step="1" [(ngModel)]="price"><em>تیک</em></span></label>
+            } @else {<p class="hint">اجرا با بهترین قیمت‌های موجود، بدون تضمین قیمت. مانده فوراً منقضی می‌شود.</p>}
+            <label>تعداد <span class="input"><input aria-label="تعداد" type="number" dir="ltr" inputmode="numeric" name="quantity" placeholder="0" min="1" max="1000000" step="1" [(ngModel)]="quantity"><em>لات</em></span></label>
+            <label class="validity">اعتبار سفارش
+              <select aria-label="اعتبار سفارش" name="tif" [(ngModel)]="tif" [disabled]="kind==='Market'">
+                <option value="GTC">تا لغو (GTC)</option><option value="IOC">فوری (IOC)</option>
+              </select>
+            </label>
+            @if (validation) {<small class="red" role="alert">{{validation}}</small>}
+            <div class="total">ارزش سفارش <bdi dir="ltr">{{kind==='Limit' && valid ? (price! * quantity! | number) : '—'}}</bdi></div>
+            <button type="submit" class="submit" [disabled]="!valid || !connected || busy() || !!pending()">{{busy()?'در حال ارسال…':side==='Buy'?'ثبت خرید':'ثبت فروش'}} <bdi>{{symbol}}</bdi></button>
+          </fieldset>
+          @if(message()){<p role="status" class="feedback" [class.red]="failed()">{{message()}}</p>}
+          @if (pending() && !busy()) {
+            <div class="retry">نتیجهٔ {{pending()?.cancel?'لغو':'ثبت'}} نامعلوم است.
+              <button type="button" class="link" (click)="send(pending()!)">تلاش مجدد</button></div>
+          }
+        </form>
+      </section>
+    }
+
+    <section class="panel depth">
+      <h2><svg><use href="#book"/></svg>عمق بازار <small>۱۰ سطح برتر</small></h2>
+      <div class="sides">
+        @for (buy of [true,false];track buy) {
+          <div [class]="buy?'bid':'ask'">
+            <h3>{{buy?'خرید':'فروش'}}<bdi dir="ltr">{{buy?'BID':'ASK'}}</bdi></h3>
+            <div class="pair labels"><span>قیمت</span><span>تعداد</span></div>
+            @for (level of (buy?frame().bids:frame().asks);track level.priceTicks) {
+              <button type="button" class="pair level" [disabled]="!actor || busy() || !!pending()" (click)="pick(level)" [title]="actor?'انتخاب قیمت':''">
+                <i [style.width.%]="level.quantity/scale()*100"></i>
+                <bdi dir="ltr">{{level.priceTicks | number}}</bdi><bdi dir="ltr">{{level.quantity | number}}</bdi>
+              </button>
+            } @empty {
+              <div class="blank"><svg viewBox="0 0 66 44"><path d="M3 37h60M9 30h12m0 0V20h16V11h20"/><path d="M9 34v-4h12V20h16V11h20v23" fill="currentColor" opacity=".14" stroke="none"/></svg>
+              <span>{{buy?'صف خرید خالی است':'صف فروش خالی است'}}</span></div>
+            }
+          </div>
+        }
+      </div>
+      <div class="balance">
+        <div><span class="green">خرید <bdi>{{bidPercent()===null?'—':bidPercent()+'%'}}</bdi></span>نسبت حجم<span class="red">فروش <bdi>{{bidPercent()===null?'—':(100-bidPercent()!)+'%'}}</bdi></span></div>
+        <div class="bar" [class.neutral]="bidPercent()===null"><i [style.width.%]="bidPercent() ?? 0"></i></div>
+      </div>
+    </section>
+
+    <section class="panel recent">
+      <h2><svg><use href="#clock"/></svg>آخرین معاملات</h2>
+      <div class="triple labels"><span>قیمت</span><span>تعداد</span><span>توالی / اجرا</span></div>
+      <div class="tape">
+        @for (fill of frame().trades;track fill.tradeId) {
+          <div class="triple" [title]="fill.tradeId"><bdi>{{fill.priceTicks | number}}</bdi><bdi>{{fill.quantity | number}}</bdi><bdi dir="ltr">{{fill.tradeId.slice(symbol.length+1)}}</bdi></div>
+        } @empty {
+          <div class="blank"><svg viewBox="0 0 64 48"><path d="M6 39h52M10 31l12-14 10 8L51 7m-11 0h11v11"/></svg>هنوز معامله‌ای انجام نشده</div>
+        }
+      </div>
+    </section>
+  </div>
+
+  @if(actor){
+    <section class="panel history">
+      <h2><svg><use href="#orders"/></svg>سفارش‌های من
+        <span class="spacer"></span><button [attr.aria-pressed]="!onlyOpen()" (click)="onlyOpen.set(false)">همه</button>
+        <button [attr.aria-pressed]="onlyOpen()" (click)="onlyOpen.set(true)">باز</button>
+      </h2>
+      <div class="scroll">
+        <table>
+          <thead><tr>@for(title of ['توالی','سمت','نوع','قیمت','تعداد','اجرا','مانده','میانگین','وضعیت','دلیل بسته‌شدن','عملیات'];track title){<th>{{title}}</th>}</tr></thead>
+          <tbody>
+            @for(entry of visible();track entry.order.orderId){
+              @let o=entry.order;
+              <tr>
+                <td data-label="توالی"><button class="link details" (click)="selected.set(selected()===o.orderId?'':o.orderId)" [attr.aria-expanded]="selected()===o.orderId"><bdi dir="ltr">#{{entry.acceptedSeq}}</bdi> ⌄</button></td>
+                <td data-label="سمت" [class]="entry.side==='Buy'?'green':'red'">{{entry.side==='Buy'?'خرید':'فروش'}}</td>
+                <td data-label="نوع"><bdi>{{entry.kind}} · {{entry.tif}}</bdi></td>
+                <td data-label="قیمت"><bdi>{{(entry.priceTicks | number) ?? 'بازار'}}</bdi></td>
+                <td data-label="تعداد">{{o.originalQty | number}}</td><td data-label="اجرا">{{o.filledQty | number}}</td>
+                <td data-label="مانده">{{o.leavesQty | number}}</td><td data-label="میانگین"><bdi>{{(o.averagePriceTicks | number:'1.0-6') ?? '—'}}</bdi></td>
+                <td data-label="وضعیت"><span class="badge" [class.open]="o.leavesQty>0">{{statuses[o.status]}}</span></td>
+                <td data-label="دلیل بسته‌شدن">{{entry.reason==='SelfTradePrevention'?'جلوگیری از معامله با خود':entry.reason==='OwnerRequest'?'لغو کاربر':o.expiredQty?'انقضای فوری':o.status==='Filled'?'اجرای کامل':'—'}}</td>
+                <td data-label="عملیات">@if(o.leavesQty){<button class="cancel" [disabled]="busy() || !!pending() || !connected" (click)="cancel(o.orderId)">لغو مانده</button>}@else{—}</td>
+              </tr>
+              @if(selected()===o.orderId){
+                <tr class="extra"><td colspan="11">شناسه <bdi>{{o.orderId}}</bdi> · لغوشده {{o.cancelledQty}} · منقضی {{o.expiredQty}}
+                @for (f of entry.executions;track f.tradeId) {<div><bdi dir="ltr">{{f.tradeId}} · {{f.quantity}} × {{f.priceTicks}}</bdi></div>}</td></tr>
+              }
+            }
+          </tbody>
+        </table>
+      </div>
+      @if(!visible().length){<div class="empty"><svg><use href="#orders"/></svg>{{onlyOpen()?'سفارش بازی ندارید':'هنوز سفارشی برای این نماد ثبت نکرده‌اید'}}</div>}
+      @if(canLoad()){<button class="link more" (click)="loadMore()">سفارش‌های بیشتر</button>}
+    </section>
+  }
+  <footer>محیط شبیه‌سازی · تمام سفارش‌ها و معاملات آزمایشی هستند.</footer>
+</main>
+
+<dialog #guide>
+  <h2>دموی تطبیق سفارش<button class="close" (click)="guide.close()" aria-label="بستن">×</button></h2>
+  <p>برای شروع، یک نماد با دفتر خالی انتخاب کنید. این صفحه را در دو تب باز کنید و در هر تب کاربر متفاوتی انتخاب کنید.</p>
+  <ol><li>در تب اول با کاربر A یک فروش محدود به قیمت 100 و تعداد 5 با اعتبار GTC ثبت کنید.</li>
+    <li>در تب دوم با کاربر B سفارش خرید بازار با تعداد 3 بفرستید.</li>
+    <li>در تب اول 2 واحد در صف می‌ماند. روی توالی سفارش بزنید تا اجرا را ببینید و سپس «لغو مانده» را انتخاب کنید.</li></ol>
+  <p>قیمت بهتر اولویت دارد. در قیمت مساوی، سفارش با توالی کوچک‌تر زودتر اجرا می‌شود. معامله با خود باعث لغو ماندهٔ سفارش ورودی می‌شود.</p>
+  <p>قیمت از 1 تا 1,000,000,000 تیک و تعداد از 1 تا 1,000,000 لات است. هر دو باید عدد صحیح باشند.</p>
+</dialog>
