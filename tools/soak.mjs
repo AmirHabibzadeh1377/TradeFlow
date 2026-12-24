@@ -38,18 +38,22 @@ function stats(times){
   return {p50:p(.5),p95:p(.95),p99:p(.99),max:p(1)};
 }
 const start=clock();
+const dispatch=[], http=[];
 let limited=0, peak=0, done=false, completed=0;
 const monitor=(async()=>{
   while(!done){
-    const {seq,projected,waiting,unsent}=await ops();
-    log({ms:Math.round(clock()-start),seq,projected,waiting,unsent,completed});
+    const {seq,projected,waiting,unsent,timings}=await ops();
+    log({ms:Math.round(clock()-start),seq,projected,waiting,unsent,completed,timings,utc:Date.now()});
     await sleep(2000);
   }
 })();
-async function buy(i,due,times){
+async function buy(i,due,times,delays,responses){
   const orderId=run+'t'+i;
+  const sent=clock();
   const r=await request('orders','a',{orderId,side:'Buy',kind:'Market',tif:'IOC',quantity:1});
-  const ms=clock()-due;
+  const end=clock(), ms=end-due;
+  delays.push(sent-due);
+  responses.push(end-sent);
   assert.equal(r.order.orderId,orderId);
   assert.equal(r.order.status,'Filled');
   assert.equal(r.order.filledQty,1);
@@ -63,19 +67,21 @@ async function buy(i,due,times){
 }
 const reports=[];
 for(let m=0;m<minutes;m++){
-  const times=[];
+  const times=[],delays=[],responses=[];
   for(let n=0;n<size;n++){
     const i=m*size+n, due=start+i*1000/rate;
     const delay=due-clock();
     if(delay>0) await sleep(delay);
     if(pending.size>=128){limited++;await Promise.race(pending);}
-    const p=buy(i,due,times).finally(()=>pending.delete(p));
+    const p=buy(i,due,times,delays,responses).finally(()=>pending.delete(p));
     pending.add(p);
     peak=Math.max(peak,pending.size);
   }
   reports.push(Promise.all([...pending]).then(()=>{
     assert.equal(times.length,size);
-    const record={minute:m+1,...stats(times),elapsedMs:round(clock()-start),limited,peak};
+    dispatch.push(...delays);
+    http.push(...responses);
+    const record={minute:m+1,...stats(times),dispatch:stats(delays),http:stats(responses),elapsedMs:round(clock()-start),limited,peak};
     log(record);
     console.log(JSON.stringify(record));
   }));
@@ -91,7 +97,7 @@ while((final.unsent || final.projected!==final.seq) && clock()-start-elapsedMs<1
   final=await ops();
 }
 const summary={completed,elapsedMs:round(elapsedMs),achieved:round(completed*1000/Math.max(elapsedMs,minutes*60000)),
-  ...stats(all),limited,peak,final,utc:new Date().toISOString()};
+  ...stats(all),dispatch:stats(dispatch),http:stats(http),limited,peak,final,utc:new Date().toISOString()};
 log(summary);
 console.log(summary);
 assert.equal(final.seq,minutes*(size+1));

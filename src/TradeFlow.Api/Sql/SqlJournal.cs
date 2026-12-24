@@ -23,11 +23,16 @@ internal sealed class SqlJournal(string settings, string symbol, int interval,
 
     private static readonly string AppendSql = Database.Script("Append");
     // Single writer. A collision costs one SQL read, never a false duplicate.
-    private readonly System.Collections.BitArray seen = new(1 << 20);
-    private int Slot(string owner, string key) => HashCode.Combine(owner, key) & (seen.Length - 1);
+    // Two independent probes keep false positives low in long sessions.
+    // The filter is rebuilt from committed keys under the writer lock.
+    private const int Width = 1 << 23;
+    private readonly System.Collections.BitArray seen = new(2 * Width);
+    private static (int A, int B) Slots(string owner, string key) =>
+        (HashCode.Combine(owner, key) & (Width - 1), Width + (HashCode.Combine(key, owner, 1) & (Width - 1)));
+    private void Remember((int A, int B) slots) => seen[slots.A] = seen[slots.B] = true;
     private SqlCommand? append;
     private SqlTransaction? transaction;
-    private readonly List<int> pending = [];
+    private readonly List<(int A, int B)> pending = [];
     private SqlConnection connection = null!;
 
     private SqlCommand Query(string sql)
@@ -100,7 +105,7 @@ internal sealed class SqlJournal(string settings, string symbol, int interval,
         long keys = 0;
         while (rows.Read())
         {
-            seen[Slot(rows.GetString(0), rows.GetString(1))] = true;
+            Remember(Slots(rows.GetString(0), rows.GetString(1)));
             keys++;
         }
         if (keys != last) throw new InvalidDataException("Incomplete request keys");
@@ -108,7 +113,11 @@ internal sealed class SqlJournal(string settings, string symbol, int interval,
         return (engine, state);
     }
 
-    internal bool MayExist(Command command) => seen[Slot(command.OwnerId, command.RequestId)];
+    internal bool MayExist(Command command)
+    {
+        var slots = Slots(command.OwnerId, command.RequestId);
+        return seen[slots.A] && seen[slots.B];
+    }
 
     public Decision? Lookup(Command command)
     {
@@ -173,7 +182,7 @@ internal sealed class SqlJournal(string settings, string symbol, int interval,
         query.Transaction = transaction;
         query.ExecuteNonQuery();
         Interlocked.Add(ref execute, Stopwatch.GetElapsedTime(start).Ticks);
-        pending.Add(Slot(input.OwnerId, input.RequestId));
+        pending.Add(Slots(input.OwnerId, input.RequestId));
         return state;
     }
 
@@ -186,7 +195,7 @@ internal sealed class SqlJournal(string settings, string symbol, int interval,
         transaction.Dispose();
         transaction = null;
         Interlocked.Add(ref commit, Stopwatch.GetElapsedTime(start).Ticks);
-        foreach (int slot in pending) seen[slot] = true;
+        foreach (var slots in pending) Remember(slots);
         Interlocked.Add(ref commits, pending.Count);
         pending.Clear();
         inject?.Invoke(FaultPoint.AfterCommit);

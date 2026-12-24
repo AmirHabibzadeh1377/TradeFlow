@@ -24,7 +24,13 @@ internal static class Database
             config.InitialCatalog = "master";
             using SqlConnection master = new(config.ConnectionString);
             master.Open();
-            using SqlCommand create = new("IF DB_ID('TradeFlow') IS NULL EXEC('CREATE DATABASE [TradeFlow]')", master);
+            using SqlCommand create = new("""
+                IF DB_ID('TradeFlow') IS NULL
+                BEGIN
+                    EXEC('CREATE DATABASE [TradeFlow]');
+                    EXEC('ALTER DATABASE [TradeFlow] SET AUTO_UPDATE_STATISTICS_ASYNC ON');
+                END
+                """, master);
             create.ExecuteNonQuery();
         }
         using SqlConnection connection = new(settings);
