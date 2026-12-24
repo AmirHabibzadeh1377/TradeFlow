@@ -178,9 +178,14 @@ gap or inconsistent replay disables that symbol (HTTP 503). Inspect the critical
 resolve the cause and restart. Missing database connectivity at migration stops startup.
 There is no automatic fallback to an empty book.
 
-1. The single writer rebuilds a fixed 128 KiB presence bitmap per symbol from
+New LocalDB and Compose databases refresh SQL statistics asynchronously.
+Existing databases retain their settings. A database owner can run
+[async-stats.sql](tools/async-stats.sql) against the dedicated application database.
+See the [P99 investigation and two-hour results](docs/performance/tail/README.md).
+
+1. The single writer rebuilds a fixed 2 MiB presence bitmap per symbol from
    SQL at recovery and sets bits after commit. A clear bit rules out a prior
-   owner/request pair. A set bit always requires a SQL lookup, including hash
+   owner/request pair. Two set bits require a SQL lookup, including hash
    collisions. Uncertain commits always check SQL after recovery.
    An exact retry returns the saved receipt and original rejection trace if applicable.
 2. The private engine computes the result and prepares an immutable read view.

@@ -1,5 +1,7 @@
 # M6 measurements
 
+[P99 investigation and repeat soak](tail/README.md) includes the SQL wait samples and the comparison with the previous run.
+
 [Two-hour matched soak](soak/README.md) measures 720,000 fills at a target of 100/s, including tail latency and recovery.
 
 [Matched API stress and 10-minute soak](matched/README.md) covers real one-lot fills, SQL profiles and restart verification.
